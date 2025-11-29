@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import click
 
-from swim.commands.add import add, init
-from swim.commands.connect import connect
+from swim.commands.add import add
+from swim.commands.health import health_cmd
 from swim.commands.list import list_cmd
 from swim.commands.remove import remove_cmd
 
-__all__ = ["register_commands", "connect", "add", "init", "list_cmd", "remove_cmd"]
+__all__ = ["register_commands", "add", "health_cmd", "list_cmd", "remove_cmd"]
 
 
 def register_commands(cli: click.Group) -> None:
@@ -21,8 +21,7 @@ def register_commands(cli: click.Group) -> None:
     Args:
         cli: The main Click group to register commands with.
     """
-    cli.add_command(connect)
     cli.add_command(add)
-    cli.add_command(init)
+    cli.add_command(health_cmd)
     cli.add_command(list_cmd)
     cli.add_command(remove_cmd)
