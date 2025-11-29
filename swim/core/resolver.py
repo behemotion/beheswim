@@ -39,6 +39,10 @@ def parse_target(target: str) -> ParsedTarget:
     - alias@project   -> ParsedTarget(alias="alias", project="project")
     - user@alias@proj -> ParsedTarget(alias="alias", user="user", project="proj")
 
+    For 2-part targets (ambiguous between user@alias and alias@project),
+    returns user@alias format. Use resolve_ambiguous_target() to try
+    both interpretations with config context.
+
     Args:
         target: The target string to parse.
 
@@ -58,20 +62,10 @@ def parse_target(target: str) -> ParsedTarget:
         # Just alias
         return ParsedTarget(alias=parts[0])
     elif len(parts) == 2:
-        # Could be user@alias or alias@project
-        # Heuristic: server aliases typically contain digits or hyphens with numbers
-        # Project names are typically words like "production", "staging", "hosts"
-        # Usernames are typically lowercase words like "admin", "deploy"
-        #
-        # Rule: if first part contains a digit, treat as alias@project
-        # Otherwise, treat as user@alias (SSH convention)
-        first_has_digit = any(c.isdigit() for c in parts[0])
-        if first_has_digit:
-            # First part looks like server alias (e.g., web-01@production)
-            return ParsedTarget(alias=parts[0], project=parts[1])
-        else:
-            # First part looks like username (e.g., admin@web-01)
-            return ParsedTarget(alias=parts[1], user=parts[0])
+        # Ambiguous: could be user@alias or alias@project
+        # Default to user@alias (SSH convention)
+        # Caller should use resolve_ambiguous_target() to try both
+        return ParsedTarget(alias=parts[1], user=parts[0])
     elif len(parts) == 3:
         # user@alias@project
         return ParsedTarget(alias=parts[1], user=parts[0], project=parts[2])
@@ -140,3 +134,63 @@ def find_servers_by_alias(
             matches.append((project, project.servers[alias]))
 
     return matches
+
+
+def resolve_ambiguous_target(
+    config: Config, target_str: str
+) -> tuple[Project, Server, str | None] | None:
+    """Resolve a target string, trying multiple interpretations for 2-part targets.
+
+    For 2-part targets (a@b), tries both interpretations:
+    1. user@alias - look for server 'b' with user override 'a'
+    2. alias@project - look for server 'a' in project 'b'
+
+    Args:
+        config: The configuration to search.
+        target_str: The target string to resolve.
+
+    Returns:
+        Tuple of (Project, Server, user_override) if found, None otherwise.
+        user_override is None if no user was specified or if alias@project was used.
+    """
+    target_str = target_str.strip()
+    if not target_str:
+        return None
+
+    parts = target_str.split("@")
+
+    if len(parts) == 1:
+        # Simple alias
+        parsed = ParsedTarget(alias=parts[0])
+        result = find_server(config, parsed)
+        if result:
+            return (result[0], result[1], None)
+        return None
+
+    elif len(parts) == 2:
+        # Ambiguous: try user@alias first, then alias@project
+        first, second = parts
+
+        # Try as user@alias
+        parsed_user_alias = ParsedTarget(alias=second, user=first)
+        result = find_server(config, parsed_user_alias)
+        if result:
+            return (result[0], result[1], first)
+
+        # Try as alias@project
+        parsed_alias_project = ParsedTarget(alias=first, project=second)
+        result = find_server(config, parsed_alias_project)
+        if result:
+            return (result[0], result[1], None)
+
+        return None
+
+    elif len(parts) == 3:
+        # user@alias@project - unambiguous
+        parsed = ParsedTarget(alias=parts[1], user=parts[0], project=parts[2])
+        result = find_server(config, parsed)
+        if result:
+            return (result[0], result[1], parts[0])
+        return None
+
+    return None

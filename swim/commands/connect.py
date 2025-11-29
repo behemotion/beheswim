@@ -18,9 +18,8 @@ import click
 from swim.core.config import Config, Project, Server, load_config
 from swim.core.keyring_manager import get_credential, set_credential
 from swim.core.resolver import (
-    find_server,
     find_servers_by_alias,
-    parse_target,
+    resolve_ambiguous_target,
 )
 from swim.core.ssh import SSHAuthenticationError, SSHConnection, SSHConnectionError
 from swim.ui import console, error, info, success, warning
@@ -75,6 +74,7 @@ def resolve_target(config: Config, target_str: str) -> tuple[Project, Server, st
     """Resolve a target string to a project, server, and username.
 
     Handles ambiguous aliases by prompting user for selection.
+    For 2-part targets (a@b), tries both user@alias and alias@project.
 
     Args:
         config: The configuration.
@@ -83,35 +83,51 @@ def resolve_target(config: Config, target_str: str) -> tuple[Project, Server, st
     Returns:
         Tuple of (project, server, username) or None if not found.
     """
-    parsed = parse_target(target_str)
-
-    # Try direct resolution first
-    result = find_server(config, parsed)
+    # Try direct resolution with ambiguous target handling
+    result = resolve_ambiguous_target(config, target_str)
 
     if result is not None:
-        project, server = result
-        user = parsed.user if parsed.user else server.user
+        project, server, user_override = result
+        user = user_override if user_override else server.user
         return project, server, user
 
-    # Check for ambiguous matches
-    if not parsed.project:
-        matches = find_servers_by_alias(config, parsed.alias)
-        if len(matches) > 1:
-            # Prompt user to select
-            console.print(f"\n[warning]Multiple servers found with alias '{parsed.alias}':[/warning]\n")
-            for i, (proj, srv) in enumerate(matches, 1):
-                console.print(f"  {i}. {srv.alias} @ {proj.name} ({srv.address})")
-            console.print()
+    # Check for ambiguous matches (same alias in multiple projects)
+    # Extract alias from target for ambiguity check
+    parts = target_str.strip().split("@")
+    if len(parts) == 1:
+        alias = parts[0]
+    elif len(parts) == 2:
+        # Could be user@alias or alias@project - check both
+        alias = parts[0]  # Try as alias first
+        matches = find_servers_by_alias(config, alias)
+        if not matches:
+            alias = parts[1]  # Try as user@alias
+    else:
+        alias = parts[1]  # user@alias@project - alias is middle part
 
-            from rich.prompt import IntPrompt
+    matches = find_servers_by_alias(config, alias)
+    if len(matches) > 1:
+        # Prompt user to select
+        console.print(f"\n[warning]Multiple servers found with alias '{alias}':[/warning]\n")
+        for i, (proj, srv) in enumerate(matches, 1):
+            console.print(f"  {i}. {srv.alias} @ {proj.name} ({srv.address})")
+        console.print()
 
-            choice = IntPrompt.ask(
-                "Select server",
-                choices=[str(i) for i in range(1, len(matches) + 1)],
-            )
-            project, server = matches[choice - 1]
-            user = parsed.user if parsed.user else server.user
-            return project, server, user
+        from rich.prompt import IntPrompt
+
+        choice = IntPrompt.ask(
+            "Select server",
+            choices=[str(i) for i in range(1, len(matches) + 1)],
+        )
+        project, server = matches[choice - 1]
+        # Check if user was specified
+        user_override = None
+        if len(parts) == 2 and alias == parts[1]:
+            user_override = parts[0]
+        elif len(parts) == 3:
+            user_override = parts[0]
+        user = user_override if user_override else server.user
+        return project, server, user
 
     return None
 
