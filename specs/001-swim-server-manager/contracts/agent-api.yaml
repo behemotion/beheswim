@@ -1,0 +1,161 @@
+openapi: 3.0.3
+info:
+  title: Swim Agent API
+  description: |
+    Optional HTTP/JSON API exposed by the swim_server agent for Tier 2 health monitoring.
+    This API runs on port 8018 by default and provides server health metrics.
+
+    Note: The primary communication method is SSH command execution (`swims status --json`).
+    This HTTP API is an optional alternative for environments where direct port access is preferred.
+  version: 1.0.0
+  contact:
+    name: Swim Project
+
+servers:
+  - url: http://localhost:8018
+    description: Local agent (default port)
+
+paths:
+  /status:
+    get:
+      summary: Get server health status
+      description: |
+        Returns current server health metrics including CPU, memory, and service status.
+        This endpoint returns the same data as `swims status --json`.
+      operationId: getStatus
+      responses:
+        '200':
+          description: Successful health status response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+              example:
+                version: "1.0.0"
+                hostname: "web-01.example.com"
+                uptime_seconds: 86400
+                cpu_percent: 45.2
+                memory_percent: 62.1
+                memory_total_mb: 8192
+                memory_available_mb: 3104
+                load_average: [1.2, 0.8, 0.5]
+                services:
+                  nginx: "running"
+                  postgres: "running"
+                  redis: "stopped"
+                timestamp: "2025-11-29T10:30:00Z"
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /health:
+    get:
+      summary: Simple health check endpoint
+      description: |
+        Lightweight endpoint to verify agent is running.
+        Returns minimal response for load balancer health checks.
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Agent is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                  version:
+                    type: string
+              example:
+                status: "ok"
+                version: "1.0.0"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      required:
+        - version
+        - hostname
+        - uptime_seconds
+        - cpu_percent
+        - memory_percent
+        - timestamp
+      properties:
+        version:
+          type: string
+          description: Agent version
+          example: "1.0.0"
+        hostname:
+          type: string
+          description: Server hostname
+          example: "web-01.example.com"
+        uptime_seconds:
+          type: integer
+          description: System uptime in seconds
+          example: 86400
+        cpu_percent:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+          description: Current CPU usage percentage
+          example: 45.2
+        memory_percent:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+          description: Current memory usage percentage
+          example: 62.1
+        memory_total_mb:
+          type: integer
+          description: Total system memory in MB
+          example: 8192
+        memory_available_mb:
+          type: integer
+          description: Available memory in MB
+          example: 3104
+        load_average:
+          type: array
+          items:
+            type: number
+            format: float
+          minItems: 3
+          maxItems: 3
+          description: System load average (1, 5, 15 minutes)
+          example: [1.2, 0.8, 0.5]
+        services:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [running, stopped, unknown]
+          description: Map of service names to their status
+          example:
+            nginx: "running"
+            postgres: "running"
+        timestamp:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp of when metrics were collected
+          example: "2025-11-29T10:30:00Z"
+
+    Error:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: Error code
+          example: "internal_error"
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Failed to collect metrics"
