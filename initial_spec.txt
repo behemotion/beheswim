@@ -1,0 +1,262 @@
+Product Requirement Document (PRD): Swim
+
+1. Executive Summary
+
+swim is a split-package server management ecosystem designed for speed, security, and modularity. It consists of two distinct components:
+
+swim (Client): A CLI tool installed on the admin machine via uv. It provides a unified, visibly consistent interface for managing SSH connections, secure credentials, and basic availability monitoring. User should be able to create a separate password for the swim command on the client.
+
+swim_server (Agent): An optional server-side package installed manually on the host machine. It exposes the swims command for advanced health monitoring and granular host control.
+
+2. Terminology & Architecture
+
+2.1 System Architecture
+
+Client Package (swim): The local CLI application.
+
+Distribution: Installed via uv tool install swim.
+
+Role: Admin interface, secret keeper, SSH client wrapper.
+
+Design: Modular code structure with strict separation of concerns (UI, Core, Commands).
+
+Server Package (swim_server): The remote agent.
+
+Distribution: Manual installation (e.g., pip, apt) on the target host.
+
+Command: Exposes the global command swims.
+
+Role: Persistent daemon for health metrics and advanced control.
+
+2.2 Entities
+
+Project: A logical grouping tag.
+
+Server: A distinct infrastructure node identified by a Server Alias.
+
+Uniqueness: Server Aliases are unique within a Project. Duplicate aliases are allowed across different projects.
+
+SSH User: A specific user account on a Server.
+
+2.3 Codebase Modularity
+
+The project follows a strict modular architecture to ensure maintainability:
+
+ui.py: Centralized visual styling (prompts, tables, headers).
+
+core/: System functions (SSH transport, Config logic, Security/Keyring).
+
+commands/: distinct files for each command group (e.g., add.py, connect.py, list.py).
+
+3. Functional Requirements
+
+3.1 Installation & Setup
+
+REQ-001 (Client): Installable via uv tool install swim.
+
+REQ-002: Globally available swim command.
+
+REQ-003: Autocompletion:
+
+Static completion for flags/commands.
+
+Dynamic completion for Server Aliases and Project Names.
+
+REQ-012 (Server): swim_server is installed manually by the admin, providing the swims command.
+
+3.2 Configuration Management
+
+REQ-004: Project Architecture: Flat structure. Default project is "hosts".
+
+REQ-005: List Management:
+
+swim list: Tree view of all projects and servers.
+
+swim list -p: List of projects only.
+
+swim list <project>: List servers in specific project.
+
+REQ-006: Config stored in ~/.config/swim/.
+
+3.3 Security & Secrets
+
+REQ-007: No plain text passwords.
+
+REQ-008: Scoped Credential Storage: Uses system keyring. Credentials are stored with the composite key: Project:ServerAlias:User.
+
+REQ-009: Configurable SSH Key paths per server.
+
+REQ-016: Agent Identity: swims (agent) manages its own identity keys on the host.
+
+REQ-021: Sudo Management: swim -s <target> triggers a prompt to update/add the Sudo password for a specific server/user scope.
+
+3.4 Transport & Connectivity
+
+REQ-010: All management traffic is SSH-based.
+
+REQ-011: Configurable SSH Port (Default: 22).
+
+REQ-017: Interactive Session: swim launches a standard interactive SSH session.
+
+REQ-020: Command Syntax & Disambiguation Logic:
+The CLI must parse targets in the following priority:
+
+swim <server>: Search default project, then global search.
+
+Ambiguity: If multiple matches found (e.g., db-01 in 'dev' and 'prod'), display a numbered list and prompt user selection.
+
+swim <server>@<project>: Specific connection to a server in a project.
+
+swim <user>@<server>: Connect overriding the config username.
+
+swim <user>@<server>@<project>: Full specific connection with user override.
+
+3.5 Server Onboarding (Wizards)
+
+REQ-018: Unified Wizard: The swim add and swim init commands are aliases.
+
+swim add <server>: Add to "hosts".
+
+swim add -p <proj>: Create project.
+
+swim add -p <proj> <server>: Add server to project.
+
+swim add <user>@<server>: Configure specific user credentials for existing server.
+
+Wizard Flow:
+
+Address (IP/Hostname) -> Action: ICMP Ping (Warn on fail).
+
+SSH Port -> Action: TCP Connect (Error on fail).
+
+Username -> Action: None.
+
+SSH Password -> Action: Secure Input -> Store in Keyring.
+
+Sudo Password -> Action: Secure Input -> Store in Keyring -> Test Login.
+
+3.6 Health Monitoring
+
+REQ-013: Tiered Health Check.
+
+Tier 1 (Client): Ping + SSH Port check. (Always available).
+
+Tier 2 (Agent): Query swims agent for CPU/RAM/Service status.
+
+REQ-015: swim <target> --health runs Tier 1, then attempts Tier 2.
+
+Use --ssh flag to force health check transport via SSH tunnel instead of direct port.
+
+4. User Interface Guidelines
+
+REQ-UI-01: Uniform Visual Style: The application must utilize a consistent theme (via rich library) for all outputs.
+
+Prompts: Bold white text.
+
+Headers: Cyan panels.
+
+Success: Bold Green with checkmark (✔).
+
+Error: Bold Red with cross (✖).
+
+Warning: Yellow with warning sign (⚠).
+
+Lists: Tables or Tree views for structured data.
+
+REQ-UI-02: Modular UI: All print/prompt functions must be imported from swim.ui to ensure no raw print() statements exist in logic code.
+
+5. Command Reference
+
+Context
+
+Command
+
+Description
+
+Connect
+
+swim <target>
+
+Connect to server (Resolves ambiguity interactively).
+
+Connect
+
+swim <target> --health
+
+Run health checks (Tier 1 & Tier 2).
+
+Config
+
+swim add <alias>
+
+Wizard: Add server to default "hosts".
+
+Config
+
+swim init
+
+Alias for swim add.
+
+Config
+
+swim add -p <proj>
+
+Create new project.
+
+Config
+
+swim add -p <proj> <alias>
+
+Wizard: Add server to specific project.
+
+Config
+
+swim add <user>@<alias>
+
+Wizard: Add/Edit user credentials.
+
+Config
+
+swim -s <target>
+
+Update Sudo password for target.
+
+View
+
+swim list
+
+Show full infrastructure tree.
+
+View
+
+swim list -p
+
+Show project list only.
+
+View
+
+swim list <project>
+
+Show servers in specific project.
+
+Agent
+
+swims start
+
+Start the server-side daemon.
+
+Agent
+
+swims status
+
+Check local agent status.
+
+6. Non-Functional Requirements
+
+NFR-001: Client startup < 500ms.
+
+NFR-002: Client supports Linux/macOS.
+
+NFR-003: Minimal dependencies for swim client.
+
+NFR-004: Agent swims must be lightweight and low-resource.
