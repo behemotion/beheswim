@@ -14,27 +14,28 @@ swim/                    # Client package
 ├── __main__.py          # CLI entry point (swim command)
 ├── ui.py                # Centralized Rich theme styling
 ├── core/
+│   ├── __init__.py
 │   ├── config.py        # TOML config management
 │   ├── keyring_manager.py  # Credential storage
 │   ├── resolver.py      # Target resolution
-│   ├── ssh.py           # SSH connections (TODO)
-│   ├── health.py        # Health checks (TODO)
-│   └── validation.py    # Network validation (TODO)
+│   ├── ssh.py           # SSH connections
+│   ├── health.py        # Health check logic (Tier1/Tier2)
+│   └── validation.py    # Network validation (ping/port)
 └── commands/
     ├── __init__.py      # Command registration
-    ├── connect.py       # swim <target> (TODO)
-    ├── add.py           # swim add (TODO)
-    ├── list.py          # swim list (TODO)
-    ├── remove.py        # swim remove (TODO)
-    └── sudo.py          # swim -s (TODO)
+    ├── connect.py       # swim <target>
+    ├── add.py           # swim add
+    ├── list.py          # swim list
+    ├── remove.py        # swim remove
+    ├── health.py        # swim health
+    └── sudo.py          # swim -s
 
-swim_server/             # Agent package
+swim_server/             # Agent package (requires [server] extras)
 ├── __init__.py
 ├── __main__.py          # CLI entry point (swims command)
-├── daemon.py            # Background service (TODO)
-├── metrics.py           # System metrics (TODO)
-├── api.py               # HTTP API (TODO)
-└── cli.py               # swims commands (TODO)
+├── daemon.py            # Background service management
+├── metrics.py           # System metrics collection (psutil)
+└── cli.py               # swims start/stop/status commands
 
 tests/
 ├── conftest.py          # Shared fixtures
@@ -72,8 +73,8 @@ swims --version
 Install `swim` and `swims` commands globally so they're available from any directory:
 
 ```bash
-# Install globally using uv tool
-uv tool install --force /Users/alexandr/Repository/PROJECTS/swim
+# Install globally using uv tool (with server extras for swims command)
+uv tool install --force "/Users/alexandr/Repository/PROJECTS/swim[server]"
 
 # Verify installation
 swim --version   # Should output: swim 0.1.0
@@ -85,7 +86,7 @@ swims --version  # Should output: swims 0.1.0
 After making code changes, reinstall to update the global commands:
 
 ```bash
-uv tool install --force /Users/alexandr/Repository/PROJECTS/swim
+uv tool install --force "/Users/alexandr/Repository/PROJECTS/swim[server]"
 ```
 
 ### Test Strategy
@@ -140,7 +141,10 @@ Python 3.13+: Follow standard conventions, use modern typing features (PEP 695 t
 
 ## Recent Changes
 
-- 001-swim-server-manager: Added Python 3.13+ (leveraging modern typing, performance improvements, built-in tomllib)
+- Added `swim health` command with Tier 1 (ping/port) and Tier 2 (SSH/agent) checks
+- Added `swims start/stop/status` commands for server agent management
+- Implemented system metrics collection (CPU, memory, load) via psutil
+- Full implementation of swim commands: add, list, remove, connect, sudo, health
 
 <!-- MANUAL ADDITIONS START -->
 <!-- MANUAL ADDITIONS END -->

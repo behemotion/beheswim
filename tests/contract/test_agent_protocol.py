@@ -44,8 +44,8 @@ class TestAgentStatusContract:
         }
 
         assert isinstance(status_json["status"], str)
-        assert isinstance(status_json["cpu"], (int, float))
-        assert isinstance(status_json["memory"], (int, float))
+        assert isinstance(status_json["cpu"], int | float)
+        assert isinstance(status_json["memory"], int | float)
         assert isinstance(status_json["load"], list)
         assert len(status_json["load"]) == 3
 

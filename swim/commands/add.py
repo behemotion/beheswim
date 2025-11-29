@@ -315,13 +315,3 @@ def add(ctx: click.Context, alias: str, project: str | None) -> None:
 
     success(f"Server '{alias}' added to project '{project_name}'")
     info(f"Connect with: swim {alias}")
-
-
-# Register init as alias for add
-@click.command("init")
-@click.argument("alias")
-@click.option("-p", "--project", default=None, help="Project to add server to")
-@click.pass_context
-def init(ctx: click.Context, alias: str, project: str | None) -> None:
-    """Initialize a new server (alias for 'add')."""
-    ctx.invoke(add, alias=alias, project=project)

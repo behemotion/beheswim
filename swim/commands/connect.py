@@ -14,10 +14,8 @@ import tty
 from pathlib import Path
 
 import click
-from rich.table import Table
 
 from swim.core.config import Config, Project, Server, load_config
-from swim.core.health import HealthResult, HealthStatus, check_health
 from swim.core.keyring_manager import get_credential, set_credential
 from swim.core.resolver import (
     find_server,
@@ -198,92 +196,12 @@ def connect_to_server(
         return False
 
 
-def display_health_result(result: HealthResult, server_alias: str) -> None:
-    """Display health check results.
+def handle_connect(ctx: click.Context, target: str) -> None:
+    """Handle connection to a managed server.
 
     Args:
-        result: The health check result.
-        server_alias: The server alias for display.
-    """
-    # Overall status
-    status = result.status
-    status_colors = {
-        HealthStatus.HEALTHY: "green",
-        HealthStatus.DEGRADED: "yellow",
-        HealthStatus.UNHEALTHY: "red",
-        HealthStatus.UNKNOWN: "dim",
-    }
-    status_icons = {
-        HealthStatus.HEALTHY: "✓",
-        HealthStatus.DEGRADED: "⚠",
-        HealthStatus.UNHEALTHY: "✖",
-        HealthStatus.UNKNOWN: "?",
-    }
-
-    color = status_colors.get(status, "white")
-    icon = status_icons.get(status, "?")
-
-    console.print(f"\n[bold]Health Check: {server_alias}[/bold]")
-    console.print(f"Status: [{color}]{icon} {status.value.upper()}[/{color}]\n")
-
-    # Tier 1 results
-    if result.tier1:
-        table = Table(title="Network Checks (Tier 1)")
-        table.add_column("Check", style="cyan")
-        table.add_column("Status")
-        table.add_column("Details")
-
-        ping_status = "[green]✓ OK[/green]" if result.tier1.ping_ok else "[red]✖ FAIL[/red]"
-        ping_details = f"{result.tier1.latency_ms:.1f}ms" if result.tier1.latency_ms else result.tier1.ping_error or ""
-        table.add_row("Ping", ping_status, ping_details)
-
-        port_status = "[green]✓ OK[/green]" if result.tier1.port_ok else "[red]✖ FAIL[/red]"
-        port_details = result.tier1.port_error or ""
-        table.add_row("Port 22", port_status, port_details)
-
-        console.print(table)
-        console.print()
-
-    # Tier 2 results
-    if result.tier2:
-        table = Table(title="Agent Checks (Tier 2)")
-        table.add_column("Metric", style="cyan")
-        table.add_column("Value")
-
-        agent_status = "[green]✓ Running[/green]" if result.tier2.agent_ok else "[red]✖ Not Running[/red]"
-        table.add_row("Agent", agent_status)
-
-        if result.tier2.agent_ok:
-            if result.tier2.cpu is not None:
-                table.add_row("CPU Usage", f"{result.tier2.cpu:.1f}%")
-            if result.tier2.memory is not None:
-                table.add_row("Memory Usage", f"{result.tier2.memory:.1f}%")
-            if result.tier2.load:
-                load_str = ", ".join(f"{load:.2f}" for load in result.tier2.load)
-                table.add_row("Load Average", load_str)
-        elif result.tier2.error:
-            table.add_row("Error", f"[dim]{result.tier2.error}[/dim]")
-
-        console.print(table)
-        console.print()
-
-
-@click.command("connect")
-@click.argument("target")
-@click.option("--health", is_flag=True, help="Run health check instead of connecting")
-@click.option("--ssh", is_flag=True, help="Use SSH for Tier 2 health checks")
-@click.pass_context
-def connect(ctx: click.Context, target: str, health: bool, ssh: bool) -> None:
-    """Connect to a managed server.
-
-    TARGET can be:
-      - alias: Connect to server by alias
-      - user@alias: Override the default user
-      - alias@project: Specify the project
-      - user@alias@project: Full specification
-
-    Use --health to run health checks instead of connecting.
-    Use --ssh with --health to include Tier 2 agent checks.
+        ctx: Click context.
+        target: Target string (alias, user@alias, alias@project, or user@alias@project).
     """
     config = load_config()
     resolved = resolve_target(config, target)
@@ -293,39 +211,6 @@ def connect(ctx: click.Context, target: str, health: bool, ssh: bool) -> None:
         ctx.exit(1)
 
     project, server, user = resolved
-
-    # Health check mode
-    if health:
-        password = None
-        key_path = None
-
-        if ssh:
-            # Get credentials for Tier 2 checks
-            password = get_credential(project.name, server.alias, user)
-            if server.ssh_key:
-                key_path = str(Path(server.ssh_key).expanduser())
-
-            if not password and not key_path:
-                warning("No credentials found. Running Tier 1 checks only.")
-
-        info(f"Running health check on {server.alias} ({server.address})...")
-
-        result = check_health(
-            host=server.address,
-            port=server.port,
-            user=user if ssh else None,
-            password=password if ssh else None,
-            key_path=key_path if ssh else None,
-        )
-
-        display_health_result(result, server.alias)
-
-        # Exit with appropriate code
-        if result.status == HealthStatus.UNHEALTHY:
-            ctx.exit(1)
-        ctx.exit(0)
-
-    # Normal connection mode
     password = get_password_for_server(project, server, user)
 
     # First connection attempt

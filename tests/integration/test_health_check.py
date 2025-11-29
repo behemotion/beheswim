@@ -1,11 +1,9 @@
 """Integration tests for health check command.
 
-Tests for the `swim <target> --health` command including:
+Tests for the `swim health <target>` command including:
 - Tier 1 health checks
 - Tier 2 health checks (via SSH)
 - Output formatting
-
-These tests must FAIL before implementation per Constitution IV.
 """
 
 from __future__ import annotations
@@ -51,20 +49,21 @@ def make_health_result(
 
 
 class TestHealthCommand:
-    """Tests for the `swim <target> --health` command."""
+    """Tests for the `swim health <target>` command."""
 
-    def test_health_flag_exists(
+    def test_health_command_exists(
         self,
         temp_config_file: Path,
         mock_env: dict[str, str],
     ) -> None:
-        """Test that --health flag is recognized."""
+        """Test that health command is recognized."""
         from swim.__main__ import cli
 
         runner = CliRunner()
-        result = runner.invoke(cli, ["connect", "--help"])
+        result = runner.invoke(cli, ["health", "--help"])
 
-        assert "--health" in result.output or result.exit_code == 0
+        assert result.exit_code == 0
+        assert "health" in result.output.lower()
 
     def test_health_check_tier1_only(
         self,
@@ -75,11 +74,11 @@ class TestHealthCommand:
         """Test health check shows Tier 1 results."""
         from swim.__main__ import cli
 
-        with patch("swim.commands.connect.check_health") as mock_health:
+        with patch("swim.commands.health.check_health") as mock_health:
             mock_health.return_value = make_health_result(ping_ok=True, port_ok=True)
 
             runner = CliRunner()
-            result = runner.invoke(cli, ["web-01", "--health"])
+            result = runner.invoke(cli, ["health", "web-01"])
 
         # Should show health status
         assert result.exit_code == 0 or "health" in result.output.lower()
@@ -93,11 +92,11 @@ class TestHealthCommand:
         """Test health check shows ping status."""
         from swim.__main__ import cli
 
-        with patch("swim.commands.connect.check_health") as mock_health:
+        with patch("swim.commands.health.check_health") as mock_health:
             mock_health.return_value = make_health_result(ping_ok=True, port_ok=True, latency_ms=5.0)
 
             runner = CliRunner()
-            result = runner.invoke(cli, ["web-01", "--health"])
+            result = runner.invoke(cli, ["health", "web-01"])
 
         # Should show ping result
         assert "ping" in result.output.lower() or result.exit_code == 0
@@ -111,11 +110,11 @@ class TestHealthCommand:
         """Test health check shows port status."""
         from swim.__main__ import cli
 
-        with patch("swim.commands.connect.check_health") as mock_health:
+        with patch("swim.commands.health.check_health") as mock_health:
             mock_health.return_value = make_health_result(ping_ok=True, port_ok=True, latency_ms=5.0)
 
             runner = CliRunner()
-            result = runner.invoke(cli, ["web-01", "--health"])
+            result = runner.invoke(cli, ["health", "web-01"])
 
         # Should show port result
         assert "port" in result.output.lower() or "22" in result.output or result.exit_code == 0
@@ -136,13 +135,13 @@ class TestHealthWithSSH:
         # Add credentials to keyring
         mock_keyring["swim:hosts:web-01:admin"] = "testpassword"
 
-        with patch("swim.commands.connect.check_health") as mock_health:
+        with patch("swim.commands.health.check_health") as mock_health:
             mock_health.return_value = make_health_result(
                 ping_ok=True, port_ok=True, agent_ok=True, cpu=25.0, memory=50.0
             )
 
             runner = CliRunner()
-            result = runner.invoke(cli, ["web-01", "--health", "--ssh"])
+            result = runner.invoke(cli, ["health", "web-01", "--ssh"])
 
         # Should have called with SSH credentials
         assert result.exit_code == 0 or mock_health.called
@@ -158,13 +157,13 @@ class TestHealthWithSSH:
 
         mock_keyring["swim:hosts:web-01:admin"] = "testpassword"
 
-        with patch("swim.commands.connect.check_health") as mock_health:
+        with patch("swim.commands.health.check_health") as mock_health:
             mock_health.return_value = make_health_result(
                 ping_ok=True, port_ok=True, agent_ok=True, cpu=25.0, memory=50.0
             )
 
             runner = CliRunner()
-            result = runner.invoke(cli, ["web-01", "--health", "--ssh"])
+            result = runner.invoke(cli, ["health", "web-01", "--ssh"])
 
         # Should show agent info when available
         assert result.exit_code == 0
@@ -182,11 +181,11 @@ class TestHealthOutput:
         """Test health output includes overall status."""
         from swim.__main__ import cli
 
-        with patch("swim.commands.connect.check_health") as mock_health:
+        with patch("swim.commands.health.check_health") as mock_health:
             mock_health.return_value = make_health_result(ping_ok=True, port_ok=True)
 
             runner = CliRunner()
-            result = runner.invoke(cli, ["web-01", "--health"])
+            result = runner.invoke(cli, ["health", "web-01"])
 
         # Should show status
         assert result.exit_code == 0
@@ -200,11 +199,11 @@ class TestHealthOutput:
         """Test health output for unhealthy server."""
         from swim.__main__ import cli
 
-        with patch("swim.commands.connect.check_health") as mock_health:
+        with patch("swim.commands.health.check_health") as mock_health:
             mock_health.return_value = make_health_result(ping_ok=False, port_ok=False)
 
             runner = CliRunner()
-            result = runner.invoke(cli, ["web-01", "--health"])
+            result = runner.invoke(cli, ["health", "web-01"])
 
         # Should indicate unhealthy status
         # Either non-zero exit or error message
