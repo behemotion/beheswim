@@ -144,6 +144,55 @@ def format_servers_table(project: Project, output: TextIO | None = None) -> None
         console.print(table)
 
 
+def format_all_servers_table(config: Config, output: TextIO | None = None) -> None:
+    """Format all servers from all projects as a table.
+
+    Args:
+        config: The configuration to format.
+        output: Optional output stream (for testing). If None, uses console.
+    """
+    if not config.projects:
+        msg = "No projects configured. Use 'swim add <alias>' to add a server."
+        if output:
+            output.write(msg + "\n")
+        else:
+            info(msg)
+        return
+
+    # Check if there are any servers
+    total_servers = sum(len(p.servers) for p in config.projects.values())
+    if total_servers == 0:
+        msg = "No servers configured. Use 'swim add <alias>' to add a server."
+        if output:
+            output.write(msg + "\n")
+        else:
+            info(msg)
+        return
+
+    table = Table(title="All Servers")
+    table.add_column("Project", style="cyan")
+    table.add_column("Alias", style="green")
+    table.add_column("Address")
+    table.add_column("Port", justify="right")
+    table.add_column("User")
+
+    for project_name, project in sorted(config.projects.items()):
+        for alias, server in sorted(project.servers.items()):
+            table.add_row(
+                project_name,
+                alias,
+                server.address,
+                str(server.port),
+                server.user,
+            )
+
+    if output:
+        string_console = Console(file=output, force_terminal=False, width=80)
+        string_console.print(table)
+    else:
+        console.print(table)
+
+
 @click.command("list")
 @click.argument("project", required=False)
 @click.option("-p", "--projects", is_flag=True, help="Show only projects")
@@ -181,6 +230,6 @@ def list_cmd(
 
     # Default: show all in tree or table
     if use_table:
-        format_projects_table(config)
+        format_all_servers_table(config)
     else:
         format_tree(config)

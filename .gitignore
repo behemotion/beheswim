@@ -19,11 +19,16 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+MANIFEST
 
 # Virtual environments
 .venv/
 venv/
 ENV/
+env/
+
+# uv
+uv.lock
 
 # IDE
 .idea/
@@ -31,29 +36,80 @@ ENV/
 *.swp
 *.swo
 *~
+.project
+.pydevproject
+.spyderproject
+.spyproject
 
 # Testing
 .pytest_cache/
 .coverage
+.coverage.*
 htmlcov/
 .tox/
 .nox/
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+
+# Type checking
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pytype/
+.pyre/
 
 # Ruff
 .ruff_cache/
 
-# Environment
+# Documentation
+docs/_build/
+site/
+
+# Environment & Secrets
 .env
-.env.local
+.env.*
 *.env
+.secrets
+*.pem
+*.key
+credentials.json
 
 # OS
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
 Thumbs.db
 
 # Logs
 *.log
+logs/
 
 # Temporary files
 *.tmp
 *.temp
+*.bak
+*.swp
+*~
+
+# Development artifacts
+errors_after_manual_tests.md
+TODO.md
+NOTES.md
+scratch/
+tmp/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Distribution / Packaging
+*.manifest
+*.spec
+
+# PID files
+*.pid
