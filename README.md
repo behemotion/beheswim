@@ -118,8 +118,8 @@ pytest
 # Lint
 ruff check .
 
-# Build and install globally
-uv build && uv tool install --force "dist/swim-0.1.0-py3-none-any.whl[server]"
+# Install globally (includes server agent support)
+uv tool install --force ".[server]"
 ```
 
 ## License

@@ -95,7 +95,7 @@ class TestLoadMetrics:
             result = get_load_average()
 
         for val in result:
-            assert isinstance(val, (int, float))
+            assert isinstance(val, int | float)
 
 
 class TestUptimeMetrics:

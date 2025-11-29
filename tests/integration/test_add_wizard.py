@@ -282,16 +282,16 @@ class TestAddDuplicateHandling:
         assert "exists" in result.output.lower() or "duplicate" in result.output.lower() or result.exit_code == 0
 
 
-class TestInitAlias:
-    """Tests for swim init as alias for swim add."""
+class TestAddNewServerWithCustomProject:
+    """Tests for adding servers with custom project."""
 
-    def test_init_works_as_add(
+    def test_add_server_with_custom_project(
         self,
         temp_config_file: Path,
         mock_env: dict[str, str],
         mock_keyring: dict[str, str],
     ) -> None:
-        """Test that swim init works the same as swim add."""
+        """Test adding a server with a custom project name."""
         from swim.__main__ import cli
 
         with (
@@ -304,11 +304,11 @@ class TestInitAlias:
             runner = CliRunner()
             result = runner.invoke(
                 cli,
-                ["init", "init-server"],
+                ["add", "custom-server", "-p", "staging"],
                 input="192.168.1.100\n\nadmin\ntestpassword\n",
             )
 
-        # Should work the same as add
+        # Should succeed
         assert result.exit_code == 0
 
 
