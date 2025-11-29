@@ -113,3 +113,7 @@ tmp/
 
 # PID files
 *.pid
+
+# Claude Code
+.claude/
+.specify/
