@@ -11,6 +11,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
+from swim.core.port_verification import PortVerificationResult
+
 
 class SwimsClientError(Exception):
     """Exception raised for swims client errors."""
@@ -159,3 +161,27 @@ class SwimsClient:
             return True
         except SwimsClientError:
             return False
+
+
+def diagnose_connection_error(
+    host: str,
+    port: int,
+    verification: PortVerificationResult | None = None,
+) -> str:
+    """Generate helpful error message for connection failures."""
+    if verification is None or not verification.verified:
+        return f"Cannot connect to swims on {host}:{port}\nUnable to verify server config via SSH."
+
+    if verification.ports_match:
+        return (
+            f"swims service not running on {host}\n"
+            f"The server is configured for port {port}, but the service is not responding.\n"
+            f"Run 'swims start' on the server to start the daemon."
+        )
+    else:
+        return (
+            f"Port mismatch on {host}\n"
+            f"  Client configured: {verification.client_port}\n"
+            f"  Server configured: {verification.server_port}\n"
+            f"Update your config: swim config set servers.<alias>.swims_port {verification.server_port}"
+        )
