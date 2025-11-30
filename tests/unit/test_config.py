@@ -230,3 +230,26 @@ class TestSaveConfig:
         assert server.address == "10.0.1.5"
         assert server.port == 2222
         assert server.ssh_key == "~/.ssh/prod_key"
+
+
+class TestServerSwimsPort:
+    """Tests for Server.swims_port field."""
+
+    def test_server_swims_port_defaults_to_none(self) -> None:
+        """swims_port should default to None."""
+        server = Server(
+            alias="web-01",
+            address="192.168.1.10",
+            user="admin",
+        )
+        assert server.swims_port is None
+
+    def test_server_with_custom_swims_port(self) -> None:
+        """Server should support custom swims_port."""
+        server = Server(
+            alias="web-01",
+            address="192.168.1.10",
+            user="admin",
+            swims_port=9000,
+        )
+        assert server.swims_port == 9000
