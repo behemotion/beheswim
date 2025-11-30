@@ -361,6 +361,8 @@ def _serialize_config(config: Config) -> str:
             lines.append(f'user = "{server.user}"')
             if server.ssh_key:
                 lines.append(f'ssh_key = "{server.ssh_key}"')
+            if server.swims_port is not None:
+                lines.append(f"swims_port = {server.swims_port}")
             lines.append("")
 
     # Plugin settings

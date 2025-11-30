@@ -302,3 +302,62 @@ user = "admin"
         server = config.projects["hosts"].servers["web-01"]
 
         assert server.swims_port is None
+
+
+class TestConfigSwimsPortSerialization:
+    """Tests for swims_port serialization."""
+
+    def test_save_and_load_roundtrip_with_swims_port(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """swims_port should survive save/load roundtrip."""
+        config_file = tmp_path / "config.toml"
+        monkeypatch.setenv("SWIM_CONFIG", str(config_file))
+
+        original = Config(
+            default_project="hosts",
+            projects={
+                "hosts": Project(
+                    name="hosts",
+                    servers={
+                        "web-01": Server(
+                            alias="web-01",
+                            address="10.0.1.5",
+                            user="admin",
+                            swims_port=9000,
+                        )
+                    },
+                )
+            },
+        )
+
+        save_config(original)
+        loaded = load_config()
+
+        server = loaded.projects["hosts"].servers["web-01"]
+        assert server.swims_port == 9000
+
+    def test_swims_port_none_not_serialized(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """swims_port=None should not appear in TOML."""
+        config_file = tmp_path / "config.toml"
+        monkeypatch.setenv("SWIM_CONFIG", str(config_file))
+
+        config = Config(
+            default_project="hosts",
+            projects={
+                "hosts": Project(
+                    name="hosts",
+                    servers={
+                        "web-01": Server(
+                            alias="web-01",
+                            address="10.0.1.5",
+                            user="admin",
+                            swims_port=None,
+                        )
+                    },
+                )
+            },
+        )
+
+        save_config(config)
+        content = config_file.read_text()
+
+        assert "swims_port" not in content
