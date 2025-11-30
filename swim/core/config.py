@@ -233,6 +233,7 @@ def _parse_config(data: dict[str, Any]) -> Config:
                 user=server_data.get("user", ""),
                 port=server_data.get("port", DEFAULT_PORT),
                 ssh_key=server_data.get("ssh_key"),
+                swims_port=server_data.get("swims_port"),
             )
 
         projects[project_name] = Project(name=project_name, servers=servers)
