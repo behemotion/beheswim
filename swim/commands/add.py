@@ -118,6 +118,7 @@ def add_server_to_config(
     address: str,
     port: int,
     user: str,
+    swims_port: int | None = None,
 ) -> None:
     """Add a server to the configuration.
 
@@ -128,6 +129,7 @@ def add_server_to_config(
         address: The server address.
         port: The SSH port.
         user: The default username.
+        swims_port: The swims daemon port (optional).
     """
     # Ensure project exists
     if project_name not in config.projects:
@@ -141,6 +143,7 @@ def add_server_to_config(
         address=address,
         port=port,
         user=user,
+        swims_port=swims_port,
     )
 
     save_config(config)
@@ -226,8 +229,9 @@ def add_user_credential(
 @click.command("add")
 @click.argument("alias")
 @click.option("-p", "--project", default=None, help="Project to add server to")
+@click.option("--swims-port", type=int, default=None, help="Swims daemon port on this server")
 @click.pass_context
-def add(ctx: click.Context, alias: str, project: str | None) -> None:
+def add(ctx: click.Context, alias: str, project: str | None, swims_port: int | None) -> None:
     """Add a new server to Swim.
 
     ALIAS is the name for the server (e.g., web-01, db-server).
@@ -308,7 +312,7 @@ def add(ctx: click.Context, alias: str, project: str | None) -> None:
             ctx.exit(1)
 
     # Save to config
-    add_server_to_config(config, project_name, alias, address, port, user)
+    add_server_to_config(config, project_name, alias, address, port, user, swims_port)
 
     # Save credentials to keyring
     set_credential(project_name, alias, user, password)
