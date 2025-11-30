@@ -340,3 +340,85 @@ class TestHealthStatus:
         )
 
         assert result.status == HealthStatus.UNKNOWN
+
+
+class TestHealthPortResolution:
+    """Tests for per-server swims port resolution in health command."""
+
+    def test_uses_server_swims_port_for_verbose(self) -> None:
+        """Test health command uses server.swims_port when querying swims health via --verbose flag."""
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import MagicMock, patch
+
+        from click.testing import CliRunner
+
+        from swim.commands.health import health_cmd
+        from swim.core.config import Config, Project, Server
+        from swim.core.health import HealthResult
+
+        # Create temp config with swims_port=9000 for web-01
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "config.toml"
+            old_env = os.environ.get("SWIM_CONFIG")
+            os.environ["SWIM_CONFIG"] = str(config_path)
+
+            try:
+                project = Project(name="default", servers={
+                    "web-01": Server(
+                        alias="web-01",
+                        address="192.168.1.100",
+                        user="admin",
+                        port=22,
+                        swims_port=9000
+                    )
+                })
+                config = Config(projects={"default": project})
+
+                # Mock SwimsClient to capture port
+                captured_port = None
+
+                def capture_init(*args, **kwargs):
+                    nonlocal captured_port
+                    captured_port = kwargs.get("port")
+                    client = MagicMock()
+                    client.get_health.return_value = {
+                        "status": "healthy",
+                        "message": "All systems operational",
+                    }
+                    return client
+
+                # Mock check_health to avoid network calls
+                from swim.core.health import Tier1Result
+
+                mock_health_result = HealthResult(
+                    host="192.168.1.100",
+                    tier1=Tier1Result(
+                        host="192.168.1.100",
+                        ping_ok=True,
+                        port_ok=True,
+                        latency_ms=5.0
+                    ),
+                    tier2=None,
+                )
+
+                with (
+                    patch("swim.commands.health.load_config", return_value=config),
+                    patch("swim.commands.health.check_health", return_value=mock_health_result),
+                    patch("swim.core.swims_client.SwimsClient") as MockClient,
+                ):
+                    MockClient.side_effect = capture_init
+
+                    runner = CliRunner()
+                    result = runner.invoke(health_cmd, ["--verbose", "web-01"])
+
+                # Assert captured_port == 9000
+                assert result.exit_code == 0
+                assert captured_port == 9000
+
+            finally:
+                if old_env:
+                    os.environ["SWIM_CONFIG"] = old_env
+                else:
+                    os.environ.pop("SWIM_CONFIG", None)
