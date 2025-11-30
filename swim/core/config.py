@@ -46,6 +46,16 @@ class Project:
     servers: dict[str, Server] = field(default_factory=dict)
 
 
+def resolve_swims_port(server: Server, config: Config) -> int:
+    """Resolve the swims port for a server.
+
+    Priority: server.swims_port -> config.settings.swims.port -> DEFAULT_SWIMS_PORT
+    """
+    if server.swims_port is not None:
+        return server.swims_port
+    return config.settings.swims.port
+
+
 @dataclass
 class SwimsSettings:
     """Settings for swims server."""

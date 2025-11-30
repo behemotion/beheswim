@@ -7,11 +7,13 @@ from pathlib import Path
 import pytest
 
 from swim.core.config import (
+    DEFAULT_SWIMS_PORT,
     Config,
     Project,
     Server,
     get_config_path,
     load_config,
+    resolve_swims_port,
     save_config,
 )
 
@@ -361,3 +363,50 @@ class TestConfigSwimsPortSerialization:
         content = config_file.read_text()
 
         assert "swims_port" not in content
+
+
+class TestResolveSwimsPort:
+    """Tests for resolve_swims_port helper function."""
+
+    def test_returns_server_swims_port_when_set(self) -> None:
+        """Should return server's swims_port when set."""
+        server = Server(
+            alias="web-01",
+            address="192.168.1.10",
+            user="admin",
+            swims_port=9000,
+        )
+        config = Config()
+
+        result = resolve_swims_port(server, config)
+
+        assert result == 9000
+
+    def test_returns_global_port_when_server_port_none(self) -> None:
+        """Should return global swims port when server port is None."""
+        server = Server(
+            alias="web-01",
+            address="192.168.1.10",
+            user="admin",
+            swims_port=None,
+        )
+        config = Config()
+        config.settings.swims.port = 8500
+
+        result = resolve_swims_port(server, config)
+
+        assert result == 8500
+
+    def test_returns_default_when_both_default(self) -> None:
+        """Should return DEFAULT_SWIMS_PORT when both use defaults."""
+        server = Server(
+            alias="web-01",
+            address="192.168.1.10",
+            user="admin",
+            swims_port=None,
+        )
+        config = Config()  # Uses default swims.port = DEFAULT_SWIMS_PORT
+
+        result = resolve_swims_port(server, config)
+
+        assert result == DEFAULT_SWIMS_PORT
