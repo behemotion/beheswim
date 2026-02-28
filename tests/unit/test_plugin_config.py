@@ -1,8 +1,13 @@
 """Tests for plugin CONFIG_SCHEMA config injection."""
 import textwrap
-from pathlib import Path
+
 import pytest
-from swim_server.plugins.registry import PluginRegistry
+
+from swim_server.plugins.registry import (
+    PluginConfigError,
+    PluginRegistry,
+    PluginValidationError,
+)
 
 
 @pytest.fixture
@@ -63,20 +68,33 @@ def test_configure_called_with_user_values(plugin_with_config):
 
 
 def test_unknown_config_key_raises(plugin_with_config):
-    """Unknown key in user config raises PluginValidationError."""
-    from swim_server.plugins.registry import PluginValidationError
+    """Unknown key in user config raises PluginConfigError."""
     user_cfg = {"cfgplugin": {"port": 8080, "badkey": "x"}}
     registry = PluginRegistry(plugin_dir=plugin_with_config, plugins_config=user_cfg)
-    with pytest.raises(PluginValidationError, match="badkey"):
+    with pytest.raises(PluginConfigError, match="badkey"):
         registry.reload_all()
 
 
 def test_wrong_type_in_config_raises(plugin_with_config):
-    """Wrong type in user config raises PluginValidationError."""
-    from swim_server.plugins.registry import PluginValidationError
+    """Wrong type in user config raises PluginConfigError."""
     user_cfg = {"cfgplugin": {"port": "notanint"}}
     registry = PluginRegistry(plugin_dir=plugin_with_config, plugins_config=user_cfg)
-    with pytest.raises(PluginValidationError, match="port"):
+    with pytest.raises(PluginConfigError, match="port"):
+        registry.reload_all()
+
+
+def test_required_config_key_missing_raises(tmp_path):
+    """Required config key (no default) raises PluginConfigError when not provided."""
+    (tmp_path / "reqplugin.py").write_text(textwrap.dedent("""
+        PLUGIN_META = {"name": "reqplugin", "version": "1.0.0", "description": "req test"}
+        CONFIG_SCHEMA = {
+            "api_url": {"type": str, "description": "Required API URL"},
+        }
+        def configure(config: dict) -> None:
+            pass
+    """))
+    registry = PluginRegistry(plugin_dir=tmp_path, plugins_config={})
+    with pytest.raises(PluginConfigError, match="api_url"):
         registry.reload_all()
 
 
@@ -88,3 +106,8 @@ def test_plugin_without_schema_unaffected(tmp_path):
     registry = PluginRegistry(plugin_dir=tmp_path, plugins_config={"plain": {"x": 1}})
     registry.reload_all()
     assert registry.get("plain") is not None
+
+
+def test_plugin_config_error_is_subclass_of_validation_error(plugin_with_config):
+    """PluginConfigError is a subclass of PluginValidationError for backward compat."""
+    assert issubclass(PluginConfigError, PluginValidationError)

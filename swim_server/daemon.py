@@ -203,7 +203,8 @@ def start_foreground(
         plugins_config = _config.plugins
         plugin_timeout = _config.settings.swims.plugin_timeout
         command_timeout = _config.settings.swims.command_timeout
-    except Exception:
+    except Exception as e:
+        logger.warning(f"Failed to load config, using defaults: {e}")
         plugins_config = {}
         plugin_timeout = 5.0
         command_timeout = 30.0

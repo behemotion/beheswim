@@ -216,8 +216,8 @@ class Plugin:
     health_check: Callable[[], HealthCheckResult] | None = None
     commands: dict[str, PluginCommand] = field(default_factory=dict)
     config_schema: dict[str, Any] | None = None
-    configure_fn: Any | None = None    # Callable[[dict], None] | None
-    set_logger_fn: Any | None = None   # Callable[[logging.Logger], None] | None
+    configure_fn: Callable[[dict[str, Any]], None] | None = None
+    set_logger_fn: Callable[..., None] | None = None  # Callable[[logging.Logger], None] | None
     loaded_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     status: PluginStatus = PluginStatus.LOADED
     error_message: str | None = None

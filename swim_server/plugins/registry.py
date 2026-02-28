@@ -53,6 +53,12 @@ class PluginLoadError(Exception):
     pass
 
 
+class PluginConfigError(PluginValidationError):
+    """Raised when plugin config fails schema validation."""
+
+    pass
+
+
 @dataclass
 class PluginRegistry:
     """Central registry for all plugins.
@@ -202,14 +208,9 @@ class PluginRegistry:
             try:
                 self.load(plugin_path)
                 loaded += 1
-            except PluginValidationError as e:
-                # Config validation errors are fatal — re-raise so callers see them
-                if "config:" in str(e):
-                    raise
-                logger.error(f"Failed to load plugin {plugin_path}: {e}")
-                self.load_errors.append((plugin_path, str(e)))
-                errors += 1
-            except PluginLoadError as e:
+            except PluginConfigError:
+                raise  # Config errors are fatal — operator must fix their config
+            except (PluginLoadError, PluginValidationError) as e:
                 logger.error(f"Failed to load plugin {plugin_path}: {e}")
                 self.load_errors.append((plugin_path, str(e)))
                 errors += 1
@@ -540,7 +541,15 @@ class PluginRegistry:
         configure_fn: Any,
         user_cfg: dict[str, Any] | None = None,
     ) -> None:
-        """Validate and apply plugin config, then call configure()."""
+        """Validate and apply plugin config, then call configure().
+
+        Args:
+            module: The loaded plugin module.
+            plugin_name: Name of the plugin (for error messages).
+            configure_fn: The configure() callable from the plugin.
+            user_cfg: Merged config to apply. If None, uses self.plugins_config.get(plugin_name).
+                      Passed explicitly when manifest config_defaults need to be merged first.
+        """
         schema = getattr(module, "CONFIG_SCHEMA", None)
         if schema is None or configure_fn is None:
             return
@@ -551,7 +560,7 @@ class PluginRegistry:
         # Validate no unknown keys
         for key in user_cfg:
             if key not in schema:
-                raise PluginValidationError(
+                raise PluginConfigError(
                     f"Plugin '{plugin_name}' config: unknown key '{key}'. "
                     f"Valid keys: {list(schema.keys())}"
                 )
@@ -563,7 +572,7 @@ class PluginRegistry:
                 value = user_cfg[key]
                 expected = field_def["type"]
                 if not isinstance(value, expected):
-                    raise PluginValidationError(
+                    raise PluginConfigError(
                         f"Plugin '{plugin_name}' config: '{key}' must be {expected.__name__}, "
                         f"got {type(value).__name__}"
                     )
@@ -571,7 +580,7 @@ class PluginRegistry:
             elif "default" in field_def:
                 final_cfg[key] = field_def["default"]
             else:
-                raise PluginValidationError(
+                raise PluginConfigError(
                     f"Plugin '{plugin_name}' config: required key '{key}' not provided"
                 )
 
