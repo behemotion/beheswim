@@ -111,3 +111,25 @@ def test_plugin_without_schema_unaffected(tmp_path):
 def test_plugin_config_error_is_subclass_of_validation_error(plugin_with_config):
     """PluginConfigError is a subclass of PluginValidationError for backward compat."""
     assert issubclass(PluginConfigError, PluginValidationError)
+
+
+def test_logger_injected(tmp_path):
+    """set_logger() is called with a Logger named swim_plugins.<name>."""
+    import logging
+    (tmp_path / "logplug.py").write_text(textwrap.dedent("""
+        import logging
+        PLUGIN_META = {"name": "logplug", "version": "1.0.0", "description": "log test"}
+        _received_logger = None
+        def set_logger(log: logging.Logger) -> None:
+            global _received_logger
+            _received_logger = log
+        def get_logger():
+            return _received_logger
+    """))
+    registry = PluginRegistry(plugin_dir=tmp_path, plugins_config={})
+    registry.reload_all()
+    mod = registry.get("logplug").module
+    log = mod.get_logger()
+    assert log is not None
+    assert isinstance(log, logging.Logger)
+    assert log.name == "swim_plugins.logplug"

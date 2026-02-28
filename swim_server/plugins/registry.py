@@ -146,6 +146,11 @@ class PluginRegistry:
         set_logger_fn = self._extract_set_logger_fn(module)
         self._apply_plugin_config(module, meta.name, configure_fn)
 
+        # Inject logger
+        if set_logger_fn is not None:
+            plugin_logger = logging.getLogger(f"swim_plugins.{meta.name}")
+            set_logger_fn(plugin_logger)
+
         plugin = Plugin(
             meta=meta,
             module=module,
