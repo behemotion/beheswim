@@ -9,10 +9,13 @@ Provides the PluginRegistry class that handles:
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import inspect
 import logging
 import re
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
@@ -393,13 +396,27 @@ class PluginRegistry:
             )
 
         start_time = time.perf_counter()
+        cancel_event: threading.Event | None = None
         try:
-            future = self._executor.submit(command.execute, **args)
+            # Detect if command accepts _cancel for cooperative cancellation
+            sig = inspect.signature(command.execute)
+            uses_cancel = "_cancel" in sig.parameters
+
+            if uses_cancel:
+                cancel_event = threading.Event()
+                future = self._executor.submit(command.execute, _cancel=cancel_event, **args)
+            else:
+                future = self._executor.submit(command.execute, **args)
+
             result = future.result(timeout=timeout)
             duration_ms = (time.perf_counter() - start_time) * 1000
             result.duration_ms = duration_ms
             return result
         except FuturesTimeoutError:
+            if cancel_event is not None:
+                cancel_event.set()
+                with contextlib.suppress(Exception):
+                    future.result(timeout=2.0)  # wait up to 2s for cooperative exit
             duration_ms = (time.perf_counter() - start_time) * 1000
             return CommandResult(
                 success=False,
