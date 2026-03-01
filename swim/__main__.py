@@ -25,13 +25,11 @@ class SwimGroup(click.Group):
 @click.group(cls=SwimGroup, invoke_without_command=True)
 @click.option("--target", hidden=True, help="Server target to connect to.")
 @click.option("--version", is_flag=True, help="Show version and exit.")
-@click.option("-s", "--sudo", "sudo_target", metavar="TARGET", help="Update sudo password for TARGET.")
 @click.pass_context
 def cli(
     ctx: click.Context,
     target: str | None,
     version: bool,
-    sudo_target: str | None,
 ) -> None:
     """Swim - SSH connection manager for your servers.
 
@@ -56,13 +54,6 @@ def cli(
     """
     if version:
         click.echo(f"swim {__version__}")
-        ctx.exit(0)
-
-    if sudo_target:
-        from swim.commands.sudo import update_sudo_password
-
-        if not update_sudo_password(sudo_target):
-            ctx.exit(1)
         ctx.exit(0)
 
     # If we have a target and no subcommand, connect to it

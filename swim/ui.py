@@ -95,6 +95,16 @@ def prompt_password(message: str) -> str:
     return getpass.getpass("")
 
 
+def swims_error(context: str, e: Exception) -> None:
+    """Display a swims connection or execution error consistently.
+
+    Args:
+        context: What was being attempted (e.g., "fetching commands from web01 (192.168.88.56)").
+        e: The exception that occurred.
+    """
+    warning(f"{context}: {e}")
+
+
 def confirm(message: str, default: bool = False) -> bool:
     """Prompt the user for yes/no confirmation.
 

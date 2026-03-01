@@ -18,7 +18,7 @@ from swim.core.validation import (
     is_valid_port,
     validate_server,
 )
-from swim.ui import console, error, info, success, warning
+from swim.ui import console, error, info, prompt_password, success, warning
 
 
 def prompt_address() -> str:
@@ -61,16 +61,6 @@ def prompt_username() -> str:
 
     return Prompt.ask("Username")
 
-
-def prompt_password() -> str:
-    """Prompt for password.
-
-    Returns:
-        Password string.
-    """
-    from swim.ui import prompt_password as ui_prompt_password
-
-    return ui_prompt_password("Password")
 
 
 def test_ssh_connection(
@@ -214,7 +204,7 @@ def add_user_credential(
 
     info(f"Adding credentials for {user}@{server.alias}")
 
-    password = prompt_password()
+    password = prompt_password("Password")
 
     # Test SSH connection
     if not mock_ssh and not test_ssh_connection(server.address, server.port, user, password):
@@ -296,7 +286,7 @@ def add(ctx: click.Context, alias: str, project: str | None, swims_port: int | N
     success("Server is reachable!")
 
     # Collect password
-    password = prompt_password()
+    password = prompt_password("Password")
 
     # Test SSH connection
     max_retries = 3
@@ -306,7 +296,7 @@ def add(ctx: click.Context, alias: str, project: str | None, swims_port: int | N
 
         if attempt < max_retries - 1:
             warning("Please try again.")
-            password = prompt_password()
+            password = prompt_password("Password")
         else:
             error("Failed to authenticate. Server not added.")
             ctx.exit(1)

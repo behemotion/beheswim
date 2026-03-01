@@ -42,7 +42,7 @@ def read_remote_swims_port(
 
     try:
         with conn:
-            result = conn.run("cat ~/.config/swim/config.toml 2>/dev/null || echo ''")
+            result = conn.execute("cat ~/.config/swim/config.toml 2>/dev/null || echo ''")
             if not result.stdout:
                 return 8018  # Default if no config
 

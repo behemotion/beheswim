@@ -11,6 +11,8 @@ All connections are properly closed when the context exits.
 from __future__ import annotations
 
 import socket
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -18,6 +20,7 @@ import paramiko
 
 if TYPE_CHECKING:
     from paramiko.channel import Channel
+    from paramiko.sftp_client import SFTPClient
 
 
 class SSHError(Exception):
@@ -158,6 +161,24 @@ class SSHConnection:
             stdout=stdout.read().decode("utf-8"),
             stderr=stderr.read().decode("utf-8"),
         )
+
+    @contextmanager
+    def sftp(self) -> Generator[SFTPClient]:
+        """Open an SFTP session as a context manager.
+
+        Yields:
+            Paramiko SFTPClient for file transfer operations.
+
+        Raises:
+            SSHError: If not connected.
+        """
+        if self._client is None:
+            raise SSHError("Not connected")
+        sftp_client = self._client.open_sftp()
+        try:
+            yield sftp_client
+        finally:
+            sftp_client.close()
 
     def get_interactive_channel(
         self,

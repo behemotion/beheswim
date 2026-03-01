@@ -10,10 +10,10 @@ from typing import Any
 
 import click
 
-from swim.core.config import load_config, resolve_swims_port
+from swim.core.config import EXEC_HTTP_TIMEOUT, load_config, resolve_swims_port
 from swim.core.resolver import find_server, parse_target
 from swim.core.swims_client import SwimsClient, SwimsClientError
-from swim.ui import console, error, success
+from swim.ui import console, error, success, swims_error
 
 
 def parse_plugin_command(cmd_str: str) -> tuple[str, str]:
@@ -60,6 +60,9 @@ def parse_arguments(args: tuple[str, ...] | list[str]) -> dict[str, Any]:
             else:
                 key = arg[2:]
                 result[key] = True
+        elif "=" in arg and not arg.startswith("-"):
+            key, value = arg.split("=", 1)
+            result[key] = value
         else:
             positional.append(arg)
 
@@ -93,16 +96,16 @@ def execute_cmd(target: str, command: str, args: tuple[str, ...]) -> None:
     result = find_server(config, parsed)
     if not result:
         error(f"Server not found: {target}")
-        raise SystemExit(1)
+        raise click.exceptions.Exit(1)
 
-    project, server = result
+    _, server = result
 
     # Parse plugin:command
     try:
         plugin_name, command_name = parse_plugin_command(command)
     except ValueError as e:
         error(str(e))
-        raise SystemExit(1) from None
+        raise click.exceptions.Exit(1) from None
 
     # Parse arguments
     cmd_args = parse_arguments(args)
@@ -110,19 +113,18 @@ def execute_cmd(target: str, command: str, args: tuple[str, ...]) -> None:
     # Remove _positional for API call - they aren't supported
     if "_positional" in cmd_args:
         error("Positional arguments are not supported. Use --key=value format.")
-        raise SystemExit(1)
+        raise click.exceptions.Exit(1)
 
     # Resolve swims port for this server
     swims_port = resolve_swims_port(server, config)
 
-    # Execute command
-    client = SwimsClient(host=server.address, port=swims_port)
+    client = SwimsClient(host=server.address, port=swims_port, timeout=EXEC_HTTP_TIMEOUT)
 
     try:
         response = client.execute_command(plugin_name, command_name, cmd_args)
     except SwimsClientError as e:
-        error(f"Failed to execute command: {e}")
-        raise SystemExit(1) from None
+        swims_error(f"Failed to execute {plugin_name}:{command_name} on {server.alias}", e)
+        raise click.exceptions.Exit(1) from None
 
     # Display result
     if response.get("success"):
@@ -132,4 +134,4 @@ def execute_cmd(target: str, command: str, args: tuple[str, ...]) -> None:
             console.print_json(json.dumps(response["data"]))
     else:
         error(response.get("message", "Command failed"))
-        raise SystemExit(1)
+        raise click.exceptions.Exit(1)

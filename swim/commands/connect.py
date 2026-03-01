@@ -122,9 +122,7 @@ def resolve_target(config: Config, target_str: str) -> tuple[Project, Server, st
         project, server = matches[choice - 1]
         # Check if user was specified
         user_override = None
-        if len(parts) == 2 and alias == parts[1]:
-            user_override = parts[0]
-        elif len(parts) == 3:
+        if len(parts) == 2 and alias == parts[1] or len(parts) == 3:
             user_override = parts[0]
         user = user_override if user_override else server.user
         return project, server, user

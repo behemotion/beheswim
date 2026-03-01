@@ -295,7 +295,7 @@ def config_get(key: str) -> None:
         console.print(value)
     except KeyError as e:
         error(str(e))
-        raise SystemExit(1) from None
+        raise click.exceptions.Exit(1) from None
 
 
 @config_cmd.command("set")
@@ -317,7 +317,7 @@ def config_set(key: str, value: str) -> None:
         success(f"Set {key} = {value}")
     except (KeyError, ValueError) as e:
         error(str(e))
-        raise SystemExit(1) from None
+        raise click.exceptions.Exit(1) from None
 
 
 @config_cmd.command("reset")
@@ -334,12 +334,12 @@ def config_reset(key: str) -> None:
     schema = SETTINGS_SCHEMA.get(key)
     if schema is None:
         error(f"Unknown setting: {key}")
-        raise SystemExit(1)
+        raise click.exceptions.Exit(1)
 
     default = schema.get("default")
     if default is None:
         error(f"No default value for: {key}")
-        raise SystemExit(1)
+        raise click.exceptions.Exit(1)
 
     try:
         set_setting_value(config, key, default)
@@ -347,4 +347,4 @@ def config_reset(key: str) -> None:
         success(f"Reset {key} to default: {default}")
     except (KeyError, ValueError) as e:
         error(str(e))
-        raise SystemExit(1) from None
+        raise click.exceptions.Exit(1) from None

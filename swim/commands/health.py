@@ -15,9 +15,9 @@ from swim.core.config import Config, Project, Server, load_config, resolve_swims
 from swim.core.health import HealthResult, HealthStatus, check_health
 from swim.core.keyring_manager import get_credential
 from swim.core.resolver import find_server, parse_target
-from swim.ui import console, error, info, warning
+from swim.ui import console, error, info, swims_error, warning
 
-# Status display configuration
+# Status display — SSH/Tier-1 checks (HealthStatus enum keys)
 STATUS_COLORS = {
     HealthStatus.HEALTHY: "green",
     HealthStatus.DEGRADED: "yellow",
@@ -30,6 +30,23 @@ STATUS_ICONS = {
     HealthStatus.DEGRADED: "⚠",
     HealthStatus.UNHEALTHY: "✖",
     HealthStatus.UNKNOWN: "?",
+}
+
+# Status display — swims HTTP API (string keys from JSON response)
+SWIMS_STATUS_COLORS = {
+    "healthy": "green",
+    "unhealthy": "red",
+    "degraded": "yellow",
+    "timeout": "red",
+    "error": "red",
+}
+
+SWIMS_STATUS_ICONS = {
+    "healthy": "✓",
+    "unhealthy": "✖",
+    "degraded": "⚠",
+    "timeout": "⏱",
+    "error": "✖",
 }
 
 
@@ -268,23 +285,8 @@ def display_swims_health(health_data: dict, verbose: bool) -> None:
     status = health_data.get("status", "unknown")
     message = health_data.get("message", "")
 
-    # Determine color based on status
-    status_colors = {
-        "healthy": "green",
-        "unhealthy": "red",
-        "degraded": "yellow",
-        "timeout": "red",
-        "error": "red",
-    }
-    status_icons = {
-        "healthy": "✓",
-        "unhealthy": "✖",
-        "degraded": "⚠",
-        "timeout": "⏱",
-        "error": "✖",
-    }
-    color = status_colors.get(status, "white")
-    icon = status_icons.get(status, "?")
+    color = SWIMS_STATUS_COLORS.get(status, "white")
+    icon = SWIMS_STATUS_ICONS.get(status, "?")
 
     console.print("\n[bold]Swims Health Check[/bold]")
     console.print(f"Status: [{color}]{icon} {status.upper()}[/{color}]")
@@ -329,8 +331,8 @@ def display_swims_health(health_data: dict, verbose: bool) -> None:
         for plugin in plugins:
             name = plugin.get("name", "unknown")
             p_status = plugin.get("status", "unknown")
-            p_color = status_colors.get(p_status, "white")
-            p_icon = status_icons.get(p_status, "?")
+            p_color = SWIMS_STATUS_COLORS.get(p_status, "white")
+            p_icon = SWIMS_STATUS_ICONS.get(p_status, "?")
             status_str = f"[{p_color}]{p_icon} {p_status}[/{p_color}]"
 
             if verbose:
@@ -397,7 +399,7 @@ def health_cmd(ctx: click.Context, target: str | None, ssh: bool, verbose: bool)
                     health_data = client.get_health(verbose=True)
                     display_swims_health(health_data, verbose=True)
             except Exception as e:
-                warning(f"Could not fetch swims health: {e}")
+                swims_error(f"Could not fetch swims health from {target}", e)
 
     if not success:
         ctx.exit(1)
