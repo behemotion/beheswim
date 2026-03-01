@@ -199,12 +199,13 @@ def start_foreground(
     # Load config for plugin settings
     try:
         from swim.core.config import load_config
-        _config = load_config()
-        plugins_config = _config.plugins
-        plugin_timeout = _config.settings.swims.plugin_timeout
-        command_timeout = _config.settings.swims.command_timeout
+        config = load_config()
+        plugins_config = config.plugins
+        plugin_timeout = config.settings.swims.plugin_timeout
+        command_timeout = config.settings.swims.command_timeout
     except Exception as e:
         logger.warning(f"Failed to load config, using defaults: {e}")
+        config = None
         plugins_config = {}
         plugin_timeout = 5.0
         command_timeout = 30.0
@@ -226,7 +227,8 @@ def start_foreground(
     signal.signal(signal.SIGHUP, _sighup_handler)
 
     # Create and start HTTP server
-    _server = create_server(host, port, _registry)
+    _token = config.settings.swims.token if config is not None else ""
+    _server = create_server(host, port, _registry, token=_token)
 
     # Write PID file
     write_pid_file(pid_file, os.getpid())

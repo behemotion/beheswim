@@ -27,6 +27,7 @@ class SwimsClient:
     host: str = "localhost"
     port: int = 8018
     timeout: float = 10.0
+    token: str = ""
 
     @property
     def base_url(self) -> str:
@@ -60,6 +61,9 @@ class SwimsClient:
         else:
             body = None
             headers = {}
+
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
 
         request = urllib.request.Request(url, data=body, headers=headers, method=method)
 
