@@ -25,6 +25,10 @@ DEFAULT_PLUGIN_TIMEOUT = 5.0
 DEFAULT_COMMAND_TIMEOUT = 30.0
 DEFAULT_PLUGIN_DIR = "~/.config/swim/plugins"
 
+# Client-side HTTP timeout for execute commands — must exceed the server's
+# maximum command timeout (120s for inference:switch) with margin
+EXEC_HTTP_TIMEOUT = 150.0
+
 
 @dataclass
 class Server:
@@ -97,6 +101,7 @@ class CachedCommandArg:
     required: bool = True
     default: Any = None
     description: str = ""
+    choices: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for serialization."""
@@ -108,6 +113,8 @@ class CachedCommandArg:
         }
         if not self.required and self.default is not None:
             result["default"] = self.default
+        if self.choices:
+            result["choices"] = self.choices
         return result
 
 
@@ -271,6 +278,7 @@ def _parse_config(data: dict[str, Any]) -> Config:
                         required=arg.get("required", True),
                         default=arg.get("default"),
                         description=arg.get("description", ""),
+                        choices=arg.get("choices", []),
                     )
                     for arg in cmd_data.get("arguments", [])
                 ]

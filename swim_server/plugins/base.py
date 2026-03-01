@@ -78,10 +78,11 @@ class CommandArgument:
     """Schema for a command argument."""
 
     name: str
-    type: str  # "string", "int", "float", "bool"
+    type: str  # "string", "int", "float", "bool", "enum"
     required: bool = True
     default: Any = None
     description: str = ""
+    choices: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
@@ -93,6 +94,8 @@ class CommandArgument:
         }
         if not self.required and self.default is not None:
             result["default"] = self.default
+        if self.choices:
+            result["choices"] = self.choices
         return result
 
     def validate(self, value: Any) -> tuple[bool, str]:
@@ -107,6 +110,14 @@ class CommandArgument:
         if value is None:
             if self.required:
                 return False, f"Missing required argument: {self.name}"
+            return True, ""
+
+        # Enum type: check against choices list
+        if self.type == "enum":
+            if not isinstance(value, str):
+                return False, f"Argument {self.name} must be a string (enum)"
+            if self.choices and value not in self.choices:
+                return False, f"Argument {self.name} must be one of: {', '.join(self.choices)}. Got: {value!r}"
             return True, ""
 
         type_map: dict[str, type | tuple[type, ...]] = {
