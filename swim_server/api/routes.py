@@ -49,9 +49,14 @@ class SwimsRequestHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if path == "/health":
+            if not self._check_rate_limit():
+                self._send_error(429, "rate_limited", "Too many requests")
+                return
             self._handle_health(query)
         elif not self._check_auth():
             self._send_unauthorized()
+        elif not self._check_rate_limit():
+            self._send_error(429, "rate_limited", "Too many requests")
         elif path == "/plugins":
             self._handle_list_plugins()
         elif path.startswith("/plugins/") and path.endswith("/commands"):
@@ -74,6 +79,8 @@ class SwimsRequestHandler(BaseHTTPRequestHandler):
 
         if not self._check_auth():
             self._send_unauthorized()
+        elif not self._check_rate_limit():
+            self._send_error(429, "rate_limited", "Too many requests")
         elif path == "/execute":
             self._handle_execute()
         elif path == "/reload":
@@ -237,6 +244,31 @@ class SwimsRequestHandler(BaseHTTPRequestHandler):
             errors=errors,
         )
         self._send_json(response.to_dict())
+
+    def _check_rate_limit(self) -> bool:
+        """Return True if request is within rate limit. Always True when limit is 0."""
+        import time
+        from collections import deque
+        limit = self.server.max_requests_per_minute
+        if limit <= 0:
+            return True
+
+        ip = self.client_address[0]
+        now = time.monotonic()
+        window = 60.0
+
+        with self.server._rate_lock:
+            counts = self.server._rate_limit_counts
+            if ip not in counts:
+                counts[ip] = deque()
+            q = counts[ip]
+            # Remove timestamps outside the 60s window
+            while q and now - q[0] > window:
+                q.popleft()
+            if len(q) >= limit:
+                return False
+            q.append(now)
+            return True
 
     def _check_auth(self) -> bool:
         """Return True if request is authorized.

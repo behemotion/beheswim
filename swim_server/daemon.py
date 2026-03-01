@@ -228,7 +228,8 @@ def start_foreground(
 
     # Create and start HTTP server
     _token = config.settings.swims.token if config is not None else ""
-    _server = create_server(host, port, _registry, token=_token)
+    _max_rpm = config.settings.swims.max_requests_per_minute if config is not None else 0
+    _server = create_server(host, port, _registry, token=_token, max_requests_per_minute=_max_rpm)
 
     # Write PID file
     write_pid_file(pid_file, os.getpid())

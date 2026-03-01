@@ -69,6 +69,7 @@ class SwimsSettings:
     command_timeout: float = DEFAULT_COMMAND_TIMEOUT
     plugin_dir: str = DEFAULT_PLUGIN_DIR
     token: str = ""
+    max_requests_per_minute: int = 0   # 0 = disabled
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for serialization."""
@@ -78,6 +79,7 @@ class SwimsSettings:
             "command_timeout": self.command_timeout,
             "plugin_dir": self.plugin_dir,
             "token": self.token,
+            "max_requests_per_minute": self.max_requests_per_minute,
         }
 
 
@@ -235,6 +237,7 @@ def _parse_config(data: dict[str, Any]) -> Config:
         command_timeout=swims_data.get("command_timeout", DEFAULT_COMMAND_TIMEOUT),
         plugin_dir=swims_data.get("plugin_dir", DEFAULT_PLUGIN_DIR),
         token=swims_data.get("token", ""),
+        max_requests_per_minute=swims_data.get("max_requests_per_minute", 0),
     )
     global_settings = GlobalSettings(swims=swims_settings)
 

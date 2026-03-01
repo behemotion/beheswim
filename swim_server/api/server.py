@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 import socket
+import threading
+from collections import deque
 from http.server import ThreadingHTTPServer
 from typing import TYPE_CHECKING
 
@@ -31,6 +33,7 @@ class SwimsHTTPServer(ThreadingHTTPServer):
         request_handler_class: type[SwimsRequestHandler],
         registry: PluginRegistry,
         token: str = "",
+        max_requests_per_minute: int = 0,
     ) -> None:
         """Initialize the server.
 
@@ -39,9 +42,13 @@ class SwimsHTTPServer(ThreadingHTTPServer):
             request_handler_class: Handler class for requests.
             registry: Plugin registry instance.
             token: Optional bearer token for auth (empty = disabled).
+            max_requests_per_minute: Max requests per IP per minute (0 = disabled).
         """
         self.registry = registry
         self.token = token
+        self.max_requests_per_minute = max_requests_per_minute
+        self._rate_limit_counts: dict[str, deque] = {}
+        self._rate_lock = threading.Lock()
         self.allow_reuse_address = True
         super().__init__(server_address, request_handler_class)
 
@@ -56,6 +63,7 @@ def create_server(
     port: int,
     registry: PluginRegistry,
     token: str = "",
+    max_requests_per_minute: int = 0,
 ) -> SwimsHTTPServer:
     """Create and configure the HTTP server.
 
@@ -64,6 +72,7 @@ def create_server(
         port: Port number to listen on.
         registry: Plugin registry instance.
         token: Optional bearer token for auth (empty = disabled).
+        max_requests_per_minute: Max requests per IP per minute (0 = disabled).
 
     Returns:
         Configured SwimsHTTPServer instance.
@@ -72,7 +81,7 @@ def create_server(
     from swim_server.api.routes import SwimsRequestHandler
 
     server_address = (host, port)
-    server = SwimsHTTPServer(server_address, SwimsRequestHandler, registry, token=token)
+    server = SwimsHTTPServer(server_address, SwimsRequestHandler, registry, token=token, max_requests_per_minute=max_requests_per_minute)
     logger.info(f"Created HTTP server on {host}:{port}")
     return server
 

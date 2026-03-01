@@ -69,3 +69,46 @@ def test_swims_client_stores_token():
     from swim.core.swims_client import SwimsClient
     client = SwimsClient(host="localhost", port=8018, token="mytoken")
     assert client.token == "mytoken"
+
+
+def test_rate_limit_allows_under_limit():
+    """Requests below the limit are allowed."""
+    from swim_server.api.routes import SwimsRequestHandler
+
+    server = MagicMock()
+    server.token = ""
+    server.max_requests_per_minute = 10
+    server._rate_limit_counts = {}
+    import threading
+    server._rate_lock = threading.Lock()
+
+    handler = SwimsRequestHandler.__new__(SwimsRequestHandler)
+    handler.server = server
+    handler.client_address = ("127.0.0.1", 12345)
+
+    # 5 requests should be allowed
+    for _ in range(5):
+        assert handler._check_rate_limit() is True
+
+
+def test_rate_limit_blocks_over_limit():
+    """Requests at/over the limit are blocked."""
+    import threading
+    import time
+    from collections import deque
+
+    from swim_server.api.routes import SwimsRequestHandler
+
+    server = MagicMock()
+    server.token = ""
+    server.max_requests_per_minute = 3
+    # Simulate 3 requests already in the window
+    now = time.monotonic()
+    server._rate_limit_counts = {"127.0.0.1": deque([now, now, now])}
+    server._rate_lock = threading.Lock()
+
+    handler = SwimsRequestHandler.__new__(SwimsRequestHandler)
+    handler.server = server
+    handler.client_address = ("127.0.0.1", 12345)
+
+    assert handler._check_rate_limit() is False
