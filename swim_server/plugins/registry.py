@@ -35,6 +35,7 @@ from swim_server.plugins.base import (
     PluginMeta,
     PluginStatus,
 )
+from swim_server.plugins.manifest import load_manifest
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +148,19 @@ class PluginRegistry:
         # Extract and apply config
         configure_fn = self._extract_configure_fn(module)
         set_logger_fn = self._extract_set_logger_fn(module)
-        self._apply_plugin_config(module, meta.name, configure_fn)
+
+        # Load manifest sidecar if present
+        manifest = load_manifest(plugin_path)
+
+        # Merge manifest config_defaults under plugins_config (user values win)
+        effective_user_cfg: dict[str, Any] | None = None
+        if manifest and manifest.config_defaults:
+            merged = dict(manifest.config_defaults)
+            merged.update(self.plugins_config.get(meta.name, {}))
+            effective_user_cfg = merged
+
+        # Apply plugin config (pass merged config explicitly if manifest defaults present)
+        self._apply_plugin_config(module, meta.name, configure_fn, user_cfg=effective_user_cfg)
 
         # Inject logger
         if set_logger_fn is not None:
@@ -163,6 +176,7 @@ class PluginRegistry:
             config_schema=getattr(module, "CONFIG_SCHEMA", None),
             configure_fn=configure_fn,
             set_logger_fn=set_logger_fn,
+            manifest=manifest,
             status=PluginStatus.LOADED,
         )
 

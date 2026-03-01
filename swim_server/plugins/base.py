@@ -17,6 +17,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from swim_server.plugins.manifest import PluginManifest
+
 
 class HealthStatus(Enum):
     """Status of a health check."""
@@ -229,6 +231,7 @@ class Plugin:
     config_schema: dict[str, Any] | None = None
     configure_fn: Callable[[dict[str, Any]], None] | None = None
     set_logger_fn: Callable[..., None] | None = None  # Callable[[logging.Logger], None] | None
+    manifest: PluginManifest | None = None
     loaded_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     status: PluginStatus = PluginStatus.LOADED
     error_message: str | None = None
