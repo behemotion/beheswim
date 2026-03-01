@@ -19,6 +19,7 @@ Reload: kill -HUP $(cat /tmp/swims.pid)
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
@@ -327,10 +328,8 @@ def switch_model_command(model: str, _cancel: threading.Event | None = None) -> 
     )
     if restart.returncode != 0:
         if current:
-            try:
+            with contextlib.suppress(Exception):
                 _set_default_model(current)
-            except Exception:
-                pass
         return CommandResult(
             success=False,
             message=f"systemctl restart failed: {(restart.stderr or restart.stdout).strip()[:200]}",
@@ -344,10 +343,8 @@ def switch_model_command(model: str, _cancel: threading.Event | None = None) -> 
                 "switch cancelled during polling — restoring previous model '%s'", current
             )
             if current:
-                try:
+                with contextlib.suppress(Exception):
                     _set_default_model(current)
-                except Exception:
-                    pass
             return CommandResult(
                 success=False,
                 message="Model switch cancelled",
