@@ -195,12 +195,16 @@ class PluginRegistry:
     def reload_all(self) -> tuple[int, int]:
         """Reload all plugins from disk.
 
-        Unloads all current plugins, rediscovers, and reloads.
+        If all plugins fail to load (loaded == 0, errors > 0), restores the
+        previously loaded set from their file paths (best-effort rollback).
 
         Returns:
             Tuple of (loaded_count, error_count).
         """
         logger.info("Reloading all plugins")
+
+        # Snapshot current plugin objects for rollback (preserves in-memory state)
+        snapshot: dict[str, Plugin] = dict(self.plugins)
 
         # Clear current plugins
         for name in list(self.plugins.keys()):
@@ -225,7 +229,28 @@ class PluginRegistry:
 
         self.last_reload = datetime.now(UTC)
         logger.info(f"Reload complete: {loaded} loaded, {errors} errors")
+
+        # Catastrophic failure: all plugins failed — attempt rollback
+        if loaded == 0 and errors > 0 and snapshot:
+            logger.critical("All plugins failed to load — attempting rollback from snapshot")
+            self._restore_snapshot(snapshot)
+
         return loaded, errors
+
+    def _restore_snapshot(self, snapshot: dict[str, Plugin]) -> None:
+        """Restore plugins from a previously snapshotted dict of Plugin objects.
+
+        Best-effort: restores directly from in-memory Plugin objects without
+        re-importing from disk, so a broken file on disk does not prevent rollback.
+
+        Args:
+            snapshot: Mapping of plugin name -> Plugin object from the previous load.
+        """
+        self.plugins.clear()
+        self.load_errors.clear()
+        for name, plugin in snapshot.items():
+            self.plugins[name] = plugin
+            logger.info(f"Rollback: restored plugin {name}")
 
     def get(self, name: str) -> Plugin | None:
         """Get a plugin by name.
