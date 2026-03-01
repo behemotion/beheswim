@@ -18,7 +18,7 @@ from swim.core.validation import (
     is_valid_port,
     validate_server,
 )
-from swim.ui import console, error, info, success, warning
+from swim.ui import console, error, info, prompt_password, success, warning
 
 
 def prompt_address() -> str:
@@ -61,16 +61,6 @@ def prompt_username() -> str:
 
     return Prompt.ask("Username")
 
-
-def prompt_password() -> str:
-    """Prompt for password.
-
-    Returns:
-        Password string.
-    """
-    from swim.ui import prompt_password as ui_prompt_password
-
-    return ui_prompt_password("Password")
 
 
 def test_ssh_connection(
@@ -118,6 +108,7 @@ def add_server_to_config(
     address: str,
     port: int,
     user: str,
+    swims_port: int | None = None,
 ) -> None:
     """Add a server to the configuration.
 
@@ -128,6 +119,7 @@ def add_server_to_config(
         address: The server address.
         port: The SSH port.
         user: The default username.
+        swims_port: The swims daemon port (optional).
     """
     # Ensure project exists
     if project_name not in config.projects:
@@ -141,6 +133,7 @@ def add_server_to_config(
         address=address,
         port=port,
         user=user,
+        swims_port=swims_port,
     )
 
     save_config(config)
@@ -211,7 +204,7 @@ def add_user_credential(
 
     info(f"Adding credentials for {user}@{server.alias}")
 
-    password = prompt_password()
+    password = prompt_password("Password")
 
     # Test SSH connection
     if not mock_ssh and not test_ssh_connection(server.address, server.port, user, password):
@@ -226,8 +219,9 @@ def add_user_credential(
 @click.command("add")
 @click.argument("alias")
 @click.option("-p", "--project", default=None, help="Project to add server to")
+@click.option("--swims-port", type=int, default=None, help="Swims daemon port on this server")
 @click.pass_context
-def add(ctx: click.Context, alias: str, project: str | None) -> None:
+def add(ctx: click.Context, alias: str, project: str | None, swims_port: int | None) -> None:
     """Add a new server to Swim.
 
     ALIAS is the name for the server (e.g., web-01, db-server).
@@ -292,7 +286,7 @@ def add(ctx: click.Context, alias: str, project: str | None) -> None:
     success("Server is reachable!")
 
     # Collect password
-    password = prompt_password()
+    password = prompt_password("Password")
 
     # Test SSH connection
     max_retries = 3
@@ -302,13 +296,13 @@ def add(ctx: click.Context, alias: str, project: str | None) -> None:
 
         if attempt < max_retries - 1:
             warning("Please try again.")
-            password = prompt_password()
+            password = prompt_password("Password")
         else:
             error("Failed to authenticate. Server not added.")
             ctx.exit(1)
 
     # Save to config
-    add_server_to_config(config, project_name, alias, address, port, user)
+    add_server_to_config(config, project_name, alias, address, port, user, swims_port)
 
     # Save credentials to keyring
     set_credential(project_name, alias, user, password)

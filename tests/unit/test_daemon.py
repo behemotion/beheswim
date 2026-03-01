@@ -67,14 +67,20 @@ class TestDaemonStart:
 
         pid_file = tmp_path / "swims.pid"
 
-        with patch("swim_server.daemon.run_status_loop") as mock_loop:
-            mock_loop.side_effect = KeyboardInterrupt()
+        with (
+            patch("swim_server.daemon.create_server") as mock_create,
+            patch("swim_server.daemon.run_server") as mock_run,
+        ):
+            mock_server = MagicMock()
+            mock_create.return_value = mock_server
+            mock_run.side_effect = KeyboardInterrupt()
 
             with contextlib.suppress(KeyboardInterrupt):
                 start_foreground(pid_file)
 
-        # PID file should be created (or at least attempted)
-        # The implementation should create it
+        # PID file should have been created during startup
+        # (but removed during cleanup in finally block)
+        mock_create.assert_called_once()
 
     def test_start_already_running(self, tmp_path: Path) -> None:
         """Test start fails if already running."""

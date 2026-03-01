@@ -11,13 +11,13 @@ from pathlib import Path
 import click
 from rich.table import Table
 
-from swim.core.config import Config, Project, Server, load_config
+from swim.core.config import Config, Project, Server, load_config, resolve_swims_port
 from swim.core.health import HealthResult, HealthStatus, check_health
 from swim.core.keyring_manager import get_credential
 from swim.core.resolver import find_server, parse_target
-from swim.ui import console, error, info, warning
+from swim.ui import console, error, info, swims_error, warning
 
-# Status display configuration
+# Status display — SSH/Tier-1 checks (HealthStatus enum keys)
 STATUS_COLORS = {
     HealthStatus.HEALTHY: "green",
     HealthStatus.DEGRADED: "yellow",
@@ -30,6 +30,23 @@ STATUS_ICONS = {
     HealthStatus.DEGRADED: "⚠",
     HealthStatus.UNHEALTHY: "✖",
     HealthStatus.UNKNOWN: "?",
+}
+
+# Status display — swims HTTP API (string keys from JSON response)
+SWIMS_STATUS_COLORS = {
+    "healthy": "green",
+    "unhealthy": "red",
+    "degraded": "yellow",
+    "timeout": "red",
+    "error": "red",
+}
+
+SWIMS_STATUS_ICONS = {
+    "healthy": "✓",
+    "unhealthy": "✖",
+    "degraded": "⚠",
+    "timeout": "⏱",
+    "error": "✖",
 }
 
 
@@ -258,17 +275,98 @@ def health_check_target(config: Config, target_str: str, use_ssh: bool) -> bool:
     return health_result.status != HealthStatus.UNHEALTHY
 
 
+def display_swims_health(health_data: dict, verbose: bool) -> None:
+    """Display health data from swims HTTP API.
+
+    Args:
+        health_data: Response from /health endpoint.
+        verbose: Show detailed plugin info.
+    """
+    status = health_data.get("status", "unknown")
+    message = health_data.get("message", "")
+
+    color = SWIMS_STATUS_COLORS.get(status, "white")
+    icon = SWIMS_STATUS_ICONS.get(status, "?")
+
+    console.print("\n[bold]Swims Health Check[/bold]")
+    console.print(f"Status: [{color}]{icon} {status.upper()}[/{color}]")
+    console.print(f"Message: {message}")
+
+    # Show system metrics if available
+    if "system" in health_data:
+        system = health_data["system"]
+        console.print()
+        table = Table(title="System Metrics")
+        table.add_column("Metric", style="cyan")
+        table.add_column("Value")
+
+        if "hostname" in system:
+            table.add_row("Hostname", system["hostname"])
+        if "cpu" in system:
+            table.add_row("CPU", f"{system['cpu']:.1f}%")
+        if "memory" in system:
+            table.add_row("Memory", f"{system['memory']:.1f}%")
+        if "load" in system:
+            load_str = ", ".join(f"{load_val:.2f}" for load_val in system["load"])
+            table.add_row("Load", load_str)
+        if "uptime" in system:
+            hours = system["uptime"] // 3600
+            mins = (system["uptime"] % 3600) // 60
+            table.add_row("Uptime", f"{hours}h {mins}m")
+
+        console.print(table)
+
+    # Show plugin status
+    plugins = health_data.get("plugins", [])
+    if plugins:
+        console.print()
+        table = Table(title="Plugin Health")
+        table.add_column("Plugin", style="cyan")
+        table.add_column("Status")
+        if verbose:
+            table.add_column("Version")
+            table.add_column("Duration")
+            table.add_column("Message")
+
+        for plugin in plugins:
+            name = plugin.get("name", "unknown")
+            p_status = plugin.get("status", "unknown")
+            p_color = SWIMS_STATUS_COLORS.get(p_status, "white")
+            p_icon = SWIMS_STATUS_ICONS.get(p_status, "?")
+            status_str = f"[{p_color}]{p_icon} {p_status}[/{p_color}]"
+
+            if verbose:
+                version = plugin.get("version", "")
+                duration = f"{plugin.get('duration_ms', 0):.1f}ms" if "duration_ms" in plugin else ""
+                msg = plugin.get("message", "")
+                table.add_row(name, status_str, version, duration, msg)
+
+                # Show warnings if any
+                warnings = plugin.get("warnings", [])
+                if warnings:
+                    for w in warnings:
+                        console.print(f"  [yellow]⚠ {name}:[/yellow] {w}")
+            else:
+                table.add_row(name, status_str)
+
+        console.print(table)
+
+    console.print()
+
+
 @click.command("health")
 @click.argument("target", required=False)
 @click.option("--ssh", is_flag=True, help="Use SSH for Tier 2 agent checks.")
+@click.option("-v", "--verbose", is_flag=True, help="Show detailed plugin info.")
 @click.pass_context
-def health_cmd(ctx: click.Context, target: str | None, ssh: bool) -> None:
+def health_cmd(ctx: click.Context, target: str | None, ssh: bool, verbose: bool) -> None:
     """Check server health.
 
     \b
     Without arguments, checks all servers in all projects.
     With a project name, checks all servers in that project.
     With a server target, checks that specific server.
+    Use -v for detailed plugin info from swims.
 
     \b
     Examples:
@@ -276,6 +374,7 @@ def health_cmd(ctx: click.Context, target: str | None, ssh: bool) -> None:
       swim health production      Check all servers in 'production' project
       swim health web-01          Check specific server
       swim health --ssh web-01    Include Tier 2 agent checks
+      swim health -v web-01       Show verbose plugin info
     """
     config = load_config()
 
@@ -285,6 +384,22 @@ def health_cmd(ctx: click.Context, target: str | None, ssh: bool) -> None:
     else:
         # Check specific target (could be project or server)
         success = health_check_target(config, target, ssh)
+
+        # If checking a single server and verbose, also query swims
+        if verbose:
+            try:
+                from swim.core.swims_client import SwimsClient
+
+                parsed = parse_target(target)
+                server_result = find_server(config, parsed)
+                if server_result:
+                    _, server = server_result
+                    swims_port = resolve_swims_port(server, config)
+                    client = SwimsClient(host=server.address, port=swims_port)
+                    health_data = client.get_health(verbose=True)
+                    display_swims_health(health_data, verbose=True)
+            except Exception as e:
+                swims_error(f"Could not fetch swims health from {target}", e)
 
     if not success:
         ctx.exit(1)

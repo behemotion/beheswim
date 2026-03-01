@@ -7,11 +7,13 @@ from pathlib import Path
 import pytest
 
 from swim.core.config import (
+    DEFAULT_SWIMS_PORT,
     Config,
     Project,
     Server,
     get_config_path,
     load_config,
+    resolve_swims_port,
     save_config,
 )
 
@@ -230,3 +232,181 @@ class TestSaveConfig:
         assert server.address == "10.0.1.5"
         assert server.port == 2222
         assert server.ssh_key == "~/.ssh/prod_key"
+
+
+class TestServerSwimsPort:
+    """Tests for Server.swims_port field."""
+
+    def test_server_swims_port_defaults_to_none(self) -> None:
+        """swims_port should default to None."""
+        server = Server(
+            alias="web-01",
+            address="192.168.1.10",
+            user="admin",
+        )
+        assert server.swims_port is None
+
+    def test_server_with_custom_swims_port(self) -> None:
+        """Server should support custom swims_port."""
+        server = Server(
+            alias="web-01",
+            address="192.168.1.10",
+            user="admin",
+            swims_port=9000,
+        )
+        assert server.swims_port == 9000
+
+
+class TestConfigSwimsPortParsing:
+    """Tests for swims_port parsing."""
+
+    def test_load_config_with_swims_port(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Should parse swims_port from config file."""
+        config_file = tmp_path / "config.toml"
+        config_file.write_text('''
+[settings]
+default_project = "hosts"
+
+[settings.swims]
+port = 8018
+
+[projects.hosts.servers.web-01]
+address = "192.168.1.10"
+port = 22
+user = "admin"
+swims_port = 9000
+''')
+        monkeypatch.setenv("SWIM_CONFIG", str(config_file))
+
+        config = load_config()
+        server = config.projects["hosts"].servers["web-01"]
+
+        assert server.swims_port == 9000
+
+    def test_load_config_without_swims_port(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """swims_port should default to None when not in config."""
+        config_file = tmp_path / "config.toml"
+        config_file.write_text('''
+[settings]
+default_project = "hosts"
+
+[settings.swims]
+port = 8018
+
+[projects.hosts.servers.web-01]
+address = "192.168.1.10"
+port = 22
+user = "admin"
+''')
+        monkeypatch.setenv("SWIM_CONFIG", str(config_file))
+
+        config = load_config()
+        server = config.projects["hosts"].servers["web-01"]
+
+        assert server.swims_port is None
+
+
+class TestConfigSwimsPortSerialization:
+    """Tests for swims_port serialization."""
+
+    def test_save_and_load_roundtrip_with_swims_port(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """swims_port should survive save/load roundtrip."""
+        config_file = tmp_path / "config.toml"
+        monkeypatch.setenv("SWIM_CONFIG", str(config_file))
+
+        original = Config(
+            default_project="hosts",
+            projects={
+                "hosts": Project(
+                    name="hosts",
+                    servers={
+                        "web-01": Server(
+                            alias="web-01",
+                            address="10.0.1.5",
+                            user="admin",
+                            swims_port=9000,
+                        )
+                    },
+                )
+            },
+        )
+
+        save_config(original)
+        loaded = load_config()
+
+        server = loaded.projects["hosts"].servers["web-01"]
+        assert server.swims_port == 9000
+
+    def test_swims_port_none_not_serialized(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """swims_port=None should not appear in TOML."""
+        config_file = tmp_path / "config.toml"
+        monkeypatch.setenv("SWIM_CONFIG", str(config_file))
+
+        config = Config(
+            default_project="hosts",
+            projects={
+                "hosts": Project(
+                    name="hosts",
+                    servers={
+                        "web-01": Server(
+                            alias="web-01",
+                            address="10.0.1.5",
+                            user="admin",
+                            swims_port=None,
+                        )
+                    },
+                )
+            },
+        )
+
+        save_config(config)
+        content = config_file.read_text()
+
+        assert "swims_port" not in content
+
+
+class TestResolveSwimsPort:
+    """Tests for resolve_swims_port helper function."""
+
+    def test_returns_server_swims_port_when_set(self) -> None:
+        """Should return server's swims_port when set."""
+        server = Server(
+            alias="web-01",
+            address="192.168.1.10",
+            user="admin",
+            swims_port=9000,
+        )
+        config = Config()
+
+        result = resolve_swims_port(server, config)
+
+        assert result == 9000
+
+    def test_returns_global_port_when_server_port_none(self) -> None:
+        """Should return global swims port when server port is None."""
+        server = Server(
+            alias="web-01",
+            address="192.168.1.10",
+            user="admin",
+            swims_port=None,
+        )
+        config = Config()
+        config.settings.swims.port = 8500
+
+        result = resolve_swims_port(server, config)
+
+        assert result == 8500
+
+    def test_returns_default_when_both_default(self) -> None:
+        """Should return DEFAULT_SWIMS_PORT when both use defaults."""
+        server = Server(
+            alias="web-01",
+            address="192.168.1.10",
+            user="admin",
+            swims_port=None,
+        )
+        config = Config()  # Uses default swims.port = DEFAULT_SWIMS_PORT
+
+        result = resolve_swims_port(server, config)
+
+        assert result == DEFAULT_SWIMS_PORT

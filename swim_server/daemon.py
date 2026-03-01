@@ -4,17 +4,29 @@ Provides functions to manage the swim_server daemon:
 - Start/stop/status
 - PID file management
 - Foreground mode
+- HTTP API server with plugin system
 """
 
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
+import signal
 import time
 from pathlib import Path
 from typing import Any
 
 import psutil
+
+from swim_server.api.server import SwimsHTTPServer, create_server, run_server
+from swim_server.plugins.registry import PluginRegistry
+
+logger = logging.getLogger(__name__)
+
+# Global registry reference for signal handler
+_registry: PluginRegistry | None = None
+_server: SwimsHTTPServer | None = None
 
 
 class DaemonError(Exception):
@@ -105,6 +117,45 @@ def get_status(pid_file: Path) -> dict[str, Any]:
     }
 
 
+def _sighup_handler(signum: int, frame: Any) -> None:
+    """Handle SIGHUP signal for hot-reload.
+
+    Args:
+        signum: Signal number.
+        frame: Current stack frame.
+    """
+    global _registry
+    if _registry is not None:
+        logger.info("Received SIGHUP, reloading plugins")
+        loaded, errors = _registry.reload_all()
+        logger.info(f"Reload complete: {loaded} loaded, {errors} errors")
+
+
+def get_plugin_dir() -> Path:
+    """Get the plugin directory path.
+
+    Returns:
+        Path to the plugin directory.
+    """
+    home = Path(os.environ.get("HOME", "~")).expanduser()
+    return home / ".config" / "swim" / "plugins"
+
+
+def get_config_port() -> int:
+    """Get the configured server port.
+
+    Returns:
+        Port number from config or default 8018.
+    """
+    # Try to load from config
+    try:
+        from swim.core.config import load_config
+        config = load_config()
+        return config.settings.swims.port
+    except Exception:
+        return 8018
+
+
 def run_status_loop() -> None:
     """Run the main status loop.
 
@@ -115,25 +166,85 @@ def run_status_loop() -> None:
         time.sleep(1)
 
 
-def start_foreground(pid_file: Path) -> None:
-    """Start daemon in foreground mode.
+def start_foreground(
+    pid_file: Path,
+    host: str = "0.0.0.0",
+    port: int | None = None,
+) -> None:
+    """Start daemon in foreground mode with HTTP server.
 
     Args:
         pid_file: Path to the PID file.
+        host: Host address to bind to.
+        port: Port number to listen on (uses config if None).
 
     Raises:
         DaemonError: If daemon is already running.
     """
+    global _registry, _server
+
     if is_running(pid_file):
         raise DaemonError("Daemon is already running")
+
+    # Determine port
+    if port is None:
+        port = get_config_port()
+
+    # Setup logging
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+    # Load config for plugin settings
+    try:
+        from swim.core.config import load_config
+        config = load_config()
+        plugins_config = config.plugins
+        plugin_timeout = config.settings.swims.plugin_timeout
+        command_timeout = config.settings.swims.command_timeout
+    except Exception as e:
+        logger.warning(f"Failed to load config, using defaults: {e}")
+        config = None
+        plugins_config = {}
+        plugin_timeout = 5.0
+        command_timeout = 30.0
+
+    # Initialize plugin registry
+    plugin_dir = get_plugin_dir()
+    plugin_dir.mkdir(parents=True, exist_ok=True)
+
+    _registry = PluginRegistry(
+        plugin_dir=plugin_dir,
+        plugins_config=plugins_config,
+        plugin_timeout=plugin_timeout,
+        command_timeout=command_timeout,
+    )
+    loaded, errors = _registry.reload_all()
+    logger.info(f"Initial plugin load: {loaded} loaded, {errors} errors")
+
+    # Setup SIGHUP handler for hot-reload
+    signal.signal(signal.SIGHUP, _sighup_handler)
+
+    # Create and start HTTP server
+    _token = config.settings.swims.token if config is not None else ""
+    _max_rpm = config.settings.swims.max_requests_per_minute if config is not None else 0
+    _server = create_server(host, port, _registry, token=_token, max_requests_per_minute=_max_rpm)
 
     # Write PID file
     write_pid_file(pid_file, os.getpid())
 
+    logger.info(f"Swims daemon starting on {host}:{port}")
+
     try:
-        run_status_loop()
+        run_server(_server)
+    except KeyboardInterrupt:
+        logger.info("Shutdown requested")
     finally:
+        if _registry:
+            _registry.shutdown()
         remove_pid_file(pid_file)
+        logger.info("Swims daemon stopped")
 
 
 def stop(pid_file: Path) -> None:

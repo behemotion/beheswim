@@ -62,9 +62,10 @@ def format_tree(config: Config, output: TextIO | None = None) -> None:
         else:
             for alias, server in sorted(project.servers.items()):
                 port_info = f":{server.port}" if server.port != 22 else ""
+                swims_info = f" swims:{server.swims_port}" if server.swims_port else ""
                 server_label = (
                     f"[green]{alias}[/green] "
-                    f"[dim]{server.user}@{server.address}{port_info}[/dim]"
+                    f"[dim]{server.user}@{server.address}{port_info}{swims_info}[/dim]"
                 )
                 project_node.add(server_label)
 
@@ -128,13 +129,16 @@ def format_servers_table(project: Project, output: TextIO | None = None) -> None
     table.add_column("Address")
     table.add_column("Port", justify="right")
     table.add_column("User")
+    table.add_column("Swims Port", justify="right")
 
     for alias, server in sorted(project.servers.items()):
+        swims_port_str = str(server.swims_port) if server.swims_port else "-"
         table.add_row(
             alias,
             server.address,
             str(server.port),
             server.user,
+            swims_port_str,
         )
 
     if output:
@@ -175,15 +179,18 @@ def format_all_servers_table(config: Config, output: TextIO | None = None) -> No
     table.add_column("Address")
     table.add_column("Port", justify="right")
     table.add_column("User")
+    table.add_column("Swims Port", justify="right")
 
     for project_name, project in sorted(config.projects.items()):
         for alias, server in sorted(project.servers.items()):
+            swims_port_str = str(server.swims_port) if server.swims_port else "-"
             table.add_row(
                 project_name,
                 alias,
                 server.address,
                 str(server.port),
                 server.user,
+                swims_port_str,
             )
 
     if output:

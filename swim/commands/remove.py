@@ -33,7 +33,7 @@ def remove_server_credentials(project_name: str, alias: str, user: str) -> None:
         delete_sudo_credential(project_name, alias, user)
 
 
-def remove_server(alias: str, force: bool = False) -> bool:
+def remove_server(alias: str, force: bool = False) -> bool | None:
     """Remove a server from the configuration.
 
     Args:
@@ -41,7 +41,7 @@ def remove_server(alias: str, force: bool = False) -> bool:
         force: If True, skip confirmation prompt.
 
     Returns:
-        True if server was removed, False otherwise.
+        True if server was removed, None if user cancelled, False on error.
     """
     config = load_config()
     parsed = parse_target(alias)
@@ -58,7 +58,7 @@ def remove_server(alias: str, force: bool = False) -> bool:
     # Confirm removal
     if not force and not confirm(f"Remove server '{server.alias}' from project '{project.name}'?"):
         info("Removal cancelled")
-        return True  # Not an error, user cancelled
+        return None
 
     # Remove credentials
     remove_server_credentials(project.name, server.alias, server.user)
@@ -71,7 +71,7 @@ def remove_server(alias: str, force: bool = False) -> bool:
     return True
 
 
-def remove_project(name: str, force: bool = False) -> bool:
+def remove_project(name: str, force: bool = False) -> bool | None:
     """Remove a project and all its servers.
 
     Args:
@@ -79,7 +79,7 @@ def remove_project(name: str, force: bool = False) -> bool:
         force: If True, skip confirmation prompt.
 
     Returns:
-        True if project was removed, False otherwise.
+        True if project was removed, None if user cancelled, False on error.
     """
     config = load_config()
 
@@ -97,7 +97,7 @@ def remove_project(name: str, force: bool = False) -> bool:
 
         if not confirm(f"Remove project '{name}' and all its servers?"):
             info("Removal cancelled")
-            return True  # Not an error, user cancelled
+            return None
 
     # Remove credentials for all servers
     for alias, server in project.servers.items():
@@ -125,8 +125,8 @@ def remove_cmd(ctx: click.Context, target: str, project: bool, force: bool) -> N
     Use -f/--force to skip the confirmation prompt.
     """
     if project:
-        if not remove_project(target, force):
+        if remove_project(target, force) is False:
             ctx.exit(1)
     else:
-        if not remove_server(target, force):
+        if remove_server(target, force) is False:
             ctx.exit(1)

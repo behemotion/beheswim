@@ -396,3 +396,141 @@ class TestProjectFiltering:
 
         result = get_project_by_name(config, "nonexistent")
         assert result is None
+
+
+class TestListSwimsPort:
+    """Tests for displaying swims_port in list command output."""
+
+    def test_tree_shows_swims_port_when_set(self) -> None:
+        """Test that tree view shows swims_port when set on server."""
+        from swim.commands.list import format_tree
+
+        config = Config(
+            default_project="default",
+            projects={
+                "default": Project(
+                    name="default",
+                    servers={
+                        "web-01": Server(
+                            alias="web-01",
+                            address="192.168.1.10",
+                            port=22,
+                            user="admin",
+                            swims_port=9000,
+                        ),
+                    },
+                ),
+            },
+        )
+
+        output = StringIO()
+        format_tree(config, output)
+        result = output.getvalue()
+
+        # Should show swims:9000
+        assert "swims:9000" in result
+
+    def test_tree_hides_swims_port_when_default(self) -> None:
+        """Test that tree view hides swims_port when None (using default)."""
+        from swim.commands.list import format_tree
+
+        config = Config(
+            default_project="default",
+            projects={
+                "default": Project(
+                    name="default",
+                    servers={
+                        "web-01": Server(
+                            alias="web-01",
+                            address="192.168.1.10",
+                            port=22,
+                            user="admin",
+                            swims_port=None,  # Using default
+                        ),
+                    },
+                ),
+            },
+        )
+
+        output = StringIO()
+        format_tree(config, output)
+        result = output.getvalue()
+
+        # Should NOT show swims info
+        assert "swims" not in result.lower()
+
+    def test_servers_table_shows_swims_port_column(self) -> None:
+        """Test that servers table includes swims_port column."""
+        from swim.commands.list import format_servers_table
+
+        project = Project(
+            name="default",
+            servers={
+                "web-01": Server(
+                    alias="web-01",
+                    address="192.168.1.10",
+                    port=22,
+                    user="admin",
+                    swims_port=9000,
+                ),
+                "web-02": Server(
+                    alias="web-02",
+                    address="192.168.1.11",
+                    port=22,
+                    user="admin",
+                    swims_port=None,  # Using default
+                ),
+            },
+        )
+
+        output = StringIO()
+        format_servers_table(project, output)
+        result = output.getvalue()
+
+        # Should have Swims Port column
+        assert "Swims Port" in result or "swims" in result.lower()
+        # Should show 9000 for web-01
+        assert "9000" in result
+
+    def test_all_servers_table_shows_swims_port_column(self) -> None:
+        """Test that all servers table includes swims_port column."""
+        from swim.commands.list import format_all_servers_table
+
+        config = Config(
+            default_project="default",
+            projects={
+                "default": Project(
+                    name="default",
+                    servers={
+                        "web-01": Server(
+                            alias="web-01",
+                            address="192.168.1.10",
+                            port=22,
+                            user="admin",
+                            swims_port=9000,
+                        ),
+                    },
+                ),
+                "production": Project(
+                    name="production",
+                    servers={
+                        "api-01": Server(
+                            alias="api-01",
+                            address="10.0.1.10",
+                            port=22,
+                            user="deploy",
+                            swims_port=None,  # Using default
+                        ),
+                    },
+                ),
+            },
+        )
+
+        output = StringIO()
+        format_all_servers_table(config, output)
+        result = output.getvalue()
+
+        # Should have Swims Port column
+        assert "Swims Port" in result or "swims" in result.lower()
+        # Should show 9000 for web-01
+        assert "9000" in result

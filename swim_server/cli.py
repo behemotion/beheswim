@@ -39,7 +39,7 @@ def start_cmd(ctx: click.Context, foreground: bool, port: int) -> None:
     if foreground:
         click.echo(f"Starting swim server agent in foreground (port {port})...")
         try:
-            start_foreground(pid_file)
+            start_foreground(pid_file, port=port)
         except KeyboardInterrupt:
             click.echo("\nStopping...")
         except DaemonError as e:
@@ -51,7 +51,7 @@ def start_cmd(ctx: click.Context, foreground: bool, port: int) -> None:
         click.echo("Starting swim server agent...")
         click.echo("Note: Use --foreground for interactive mode")
         try:
-            start_foreground(pid_file)
+            start_foreground(pid_file, port=port)
         except KeyboardInterrupt:
             click.echo("\nStopping...")
         except DaemonError as e:

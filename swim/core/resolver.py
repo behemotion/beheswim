@@ -136,6 +136,36 @@ def find_servers_by_alias(
     return matches
 
 
+def resolve_targets(target: str, config: Config) -> list[tuple[str, Server]]:
+    """Resolve a target string to a list of (project_name, Server) pairs.
+
+    Handles both project-wide and single-server targets:
+    - Project name → all servers in that project
+    - Server alias, user@alias, alias@project → single server
+
+    For 2-part targets (a@b), tries user@alias first, then alias@project.
+
+    Args:
+        target: The target string.
+        config: The configuration.
+
+    Returns:
+        List of (project_name, Server) tuples, or empty list if not found.
+    """
+    # Project name → expand to all servers
+    if target in config.projects:
+        project = config.projects[target]
+        return [(project.name, server) for server in project.servers.values()]
+
+    # Try server resolution (handles user@alias, alias@project interpretations)
+    result = resolve_ambiguous_target(config, target)
+    if result:
+        project, server, _ = result
+        return [(project.name, server)]
+
+    return []
+
+
 def resolve_ambiguous_target(
     config: Config, target_str: str
 ) -> tuple[Project, Server, str | None] | None:
