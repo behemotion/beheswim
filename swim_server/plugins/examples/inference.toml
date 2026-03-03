@@ -1,6 +1,6 @@
 [plugin]
 name        = "inference"
-version     = "2.2.0"
+version     = "2.3.0"
 author      = "Alex"
 description = "llama.cpp inference management for AMD ROCm / strix-halo"
 min_swims   = "0.2.0"

@@ -34,7 +34,7 @@ from swim_server.plugins.base import CommandResult, HealthCheckResult, HealthSta
 
 PLUGIN_META = {
     "name": "inference",
-    "version": "2.2.0",
+    "version": "2.3.0",
     "description": "Inference server management — reads llama-model.conf directly",
     "author": "swim",
 }
@@ -60,6 +60,7 @@ _log: logging.Logger | None = None
 
 # ─── Configuration ────────────────────────────────────────────────────────────
 
+_llama_port: int = 3340  # set by configure()
 LLAMA_URL: str = "http://localhost:3340"
 OLLAMA_URL = "http://localhost:3330"
 F5_TTS_OPENAI_URL = "http://localhost:3371"
@@ -83,8 +84,9 @@ SYSTEM_SERVICES = {
 
 def configure(config: dict) -> None:
     """Apply plugin configuration supplied by the swims registry."""
-    global LLAMA_URL, MODEL_CONF_PATH
+    global LLAMA_URL, MODEL_CONF_PATH, _llama_port
     port = config["llama_port"]
+    _llama_port = port
     LLAMA_URL = f"http://localhost:{port}"
     MODEL_CONF_PATH = Path(config["model_conf"]).expanduser()
     _log and _log.info("inference plugin configured: port=%s model_conf=%s", port, MODEL_CONF_PATH)
@@ -128,6 +130,18 @@ def _systemctl(args: list[str], user: bool = False, timeout: int = 15) -> bool:
 
 def _systemctl_active(service: str, user: bool = False) -> bool:
     return _systemctl(["is-active", "--quiet", service], user=user, timeout=3)
+
+
+def _service_state(service: str) -> str:
+    """Return systemd ActiveState: active | activating | deactivating | inactive | failed."""
+    try:
+        result = subprocess.run(
+            ["systemctl", "show", service, "--property=ActiveState"],
+            capture_output=True, text=True, timeout=3,
+        )
+        return result.stdout.strip().removeprefix("ActiveState=")
+    except Exception:
+        return "unknown"
 
 
 def _tcp_reachable(port: int, timeout: float = 2.0) -> bool:
@@ -336,8 +350,18 @@ def switch_model_command(model: str, _cancel: threading.Event | None = None) -> 
             exit_code=restart.returncode,
         )
 
+    # Poll until the service is healthy, dead, or cancelled.
+    # We distinguish three conditions from a None health response:
+    #   • TCP reachable → service is up but returning non-200 (loading) → keep waiting
+    #   • TCP unreachable + state "activating"/"deactivating" → still starting → keep waiting
+    #   • TCP unreachable + state "failed"/"inactive" for 3 consecutive checks → service died
+    # This approach never times out on a slow-loading model; it only fails on genuine death.
     start = time.perf_counter()
-    for _ in range(90):
+    consecutive_dead = 0
+    _POLL_INTERVAL = 3   # seconds between health checks
+    _DEAD_THRESHOLD = 3  # consecutive "port down + not transitioning" before declaring failure
+
+    while True:
         if _cancel and _cancel.is_set():
             _log and _log.warning(
                 "switch cancelled during polling — restoring previous model '%s'", current
@@ -350,8 +374,10 @@ def switch_model_command(model: str, _cancel: threading.Event | None = None) -> 
                 message="Model switch cancelled",
                 exit_code=130,
             )
-        time.sleep(1)
+
+        time.sleep(_POLL_INTERVAL)
         data = _http_get(f"{LLAMA_URL}/health", timeout=2)
+
         if data and data.get("status") == "ok":
             elapsed = round(time.perf_counter() - start, 1)
             desc = _get_model_desc(model)
@@ -361,12 +387,33 @@ def switch_model_command(model: str, _cancel: threading.Event | None = None) -> 
                 data={"previous": current, "current": model, "elapsed_s": elapsed},
             )
 
-    return CommandResult(
-        success=False,
-        message="Model switched in conf but llama-server did not respond within 90s",
-        exit_code=1,
-        data={"current_in_conf": model, "previous": current},
-    )
+        # No healthy response — check whether service is loading or dead.
+        if _tcp_reachable(_llama_port):
+            # Port is bound → service is up, returning non-200 (still loading model).
+            consecutive_dead = 0
+        else:
+            state = _service_state("llama-server")
+            if state in ("activating", "deactivating", "reloading"):
+                # Transitioning — port not yet bound, but service is alive.
+                consecutive_dead = 0
+            else:
+                # inactive or failed — service not running.
+                consecutive_dead += 1
+                elapsed = round(time.perf_counter() - start, 1)
+                _log and _log.warning(
+                    "llama-server state=%s (%ds elapsed, %d/%d)",
+                    state, elapsed, consecutive_dead, _DEAD_THRESHOLD,
+                )
+                if consecutive_dead >= _DEAD_THRESHOLD or state == "failed":
+                    if current:
+                        with contextlib.suppress(Exception):
+                            _set_default_model(current)
+                    return CommandResult(
+                        success=False,
+                        message=f"llama-server {state} after {elapsed}s — model switch failed",
+                        exit_code=1,
+                        data={"current_in_conf": model, "previous": current, "elapsed_s": elapsed},
+                    )
 
 
 def sleep_command() -> CommandResult:
@@ -497,7 +544,7 @@ COMMANDS = {
             },
         ],
         "execute": switch_model_command,
-        "timeout_override": 120,
+        "timeout_override": 600,  # hard backstop; loop exits on service liveness, not wall clock
     },
     "sleep": {
         "description": "Stop all inference services and free VRAM",
