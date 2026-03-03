@@ -95,25 +95,33 @@ def plugin_install(file: Path, target: str, no_reload: bool) -> None:
         error(f"No credentials found for {server.user}@{server.address}")
         raise click.exceptions.Exit(1)
 
-    remote_dir = "~/.config/swim/plugins"
-    files_to_upload = [file]
+    # Derive remote filename from PLUGIN_META["name"] if present in the source,
+    # so that e.g. inference_plugin.py is deployed as inference.py.
+    import re as _re
+    _meta_match = _re.search(r'PLUGIN_META\s*=\s*\{[^}]*"name"\s*:\s*"([^"]+)"', file.read_text())
+    remote_stem = _meta_match.group(1) if _meta_match else file.stem
+    remote_filename = f"{remote_stem}.py"
+
+    files_to_upload: list[tuple[Path, str]] = [(file, remote_filename)]
     manifest = file.with_suffix(".toml")
     if manifest.exists():
-        files_to_upload.append(manifest)
+        files_to_upload.append((manifest, f"{remote_stem}.toml"))
 
-    info(f"Uploading {', '.join(f.name for f in files_to_upload)} to {target}...")
+    display_names = ", ".join(rn for _, rn in files_to_upload)
+    info(f"Uploading {display_names} to {target}...")
     try:
         with SSHConnection(
             host=server.address, port=server.port,
             user=server.user, password=password, key_path=server.ssh_key,
         ) as conn:
-            # Ensure plugin dir exists
-            conn.execute(f"mkdir -p {remote_dir}")
+            # Ensure plugin dir exists and get its absolute path.
+            # SFTP does not expand ~, so we resolve it via the shell first.
+            remote_dir = conn.execute("mkdir -p ~/.config/swim/plugins && echo ~/.config/swim/plugins").stdout.strip()
             with conn.sftp() as sftp:
-                for f in files_to_upload:
-                    remote_path = f"{remote_dir}/{f.name}"
+                for f, rn in files_to_upload:
+                    remote_path = f"{remote_dir}/{rn}"
                     sftp.put(str(f), remote_path)
-                    info(f"  Uploaded {f.name}")
+                    info(f"  Uploaded {rn}")
 
             if not no_reload:
                 info("  Triggering plugin reload...")
@@ -136,7 +144,7 @@ def plugin_install(file: Path, target: str, no_reload: bool) -> None:
         error(f"Install failed: {e}")
         raise click.exceptions.Exit(1) from None
 
-    success(f"Plugin {file.name} installed on {target}")
+    success(f"Plugin {remote_filename} installed on {target}")
 
 
 @plugin_cmd.command("remove")
