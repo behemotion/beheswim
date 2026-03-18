@@ -7,11 +7,20 @@ Uses composite key format: project:alias:user per data-model.md.
 from __future__ import annotations
 
 import contextlib
+import json
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
 import keyring
 
+if TYPE_CHECKING:
+    from keyring import errors
+
 # Keyring service name for all Swim credentials
 SERVICE_NAME = "swim"
+
+# Sudo password expiry (24 hours)
+SUDO_PASSWORD_EXPIRY_HOURS = 24
 
 
 def make_composite_key(project: str, alias: str, user: str) -> str:
@@ -65,12 +74,12 @@ def delete_credential(project: str, alias: str, user: str) -> None:
         user: The username.
     """
     composite_key = make_composite_key(project, alias, user)
-    with contextlib.suppress(keyring.errors.PasswordDeleteError):
+    with contextlib.suppress(Exception):  # keyring.errors.PasswordDeleteError
         keyring.delete_password(SERVICE_NAME, composite_key)
 
 
 def get_sudo_credential(project: str, alias: str, user: str) -> str | None:
-    """Retrieve sudo password from keyring.
+    """Retrieve sudo password from keyring if not expired.
 
     Args:
         project: The project name.
@@ -78,14 +87,28 @@ def get_sudo_credential(project: str, alias: str, user: str) -> str | None:
         user: The username.
 
     Returns:
-        The stored sudo password, or None if not found.
+        The stored sudo password if not expired, or None if not found or expired.
     """
     composite_key = f"{make_composite_key(project, alias, user)}:sudo"
-    return keyring.get_password(SERVICE_NAME, composite_key)
+    data_str = keyring.get_password(SERVICE_NAME, composite_key)
+
+    if not data_str:
+        return None
+
+    try:
+        data = json.loads(data_str)
+        saved_at = datetime.fromisoformat(data["saved_at"])
+
+        if datetime.now() - saved_at > timedelta(hours=SUDO_PASSWORD_EXPIRY_HOURS):
+            return None
+
+        return data["password"]
+    except (json.JSONDecodeError, KeyError, ValueError):
+        return None
 
 
 def set_sudo_credential(project: str, alias: str, user: str, password: str) -> None:
-    """Store sudo password in keyring.
+    """Store sudo password in keyring with timestamp.
 
     Args:
         project: The project name.
@@ -94,7 +117,11 @@ def set_sudo_credential(project: str, alias: str, user: str, password: str) -> N
         password: The sudo password to store.
     """
     composite_key = f"{make_composite_key(project, alias, user)}:sudo"
-    keyring.set_password(SERVICE_NAME, composite_key, password)
+    data = {
+        "password": password,
+        "saved_at": datetime.now().isoformat(),
+    }
+    keyring.set_password(SERVICE_NAME, composite_key, json.dumps(data))
 
 
 def delete_sudo_credential(project: str, alias: str, user: str) -> None:
@@ -106,7 +133,7 @@ def delete_sudo_credential(project: str, alias: str, user: str) -> None:
         user: The username.
     """
     composite_key = f"{make_composite_key(project, alias, user)}:sudo"
-    with contextlib.suppress(keyring.errors.PasswordDeleteError):
+    with contextlib.suppress(Exception):  # keyring.errors.PasswordDeleteError
         keyring.delete_password(SERVICE_NAME, composite_key)
 
 

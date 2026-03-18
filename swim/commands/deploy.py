@@ -129,8 +129,21 @@ def _deploy_to_server(
             remote_script = "/tmp/install-swims.sh"
             with conn.sftp() as sftp_session:
                 sftp_session.put(str(wheel_path), remote_wheel)
+                sftp_session.chmod(remote_wheel, 0o644)  # Read-only for owner
                 sftp_session.put(local_script, remote_script)
-                sftp_session.chmod(remote_script, 0o755)
+                sftp_session.chmod(remote_script, 0o700)  # Executable only for owner
+
+                # Verify permissions after upload
+                wheel_stat = sftp_session.stat(remote_wheel)
+                script_stat = sftp_session.stat(remote_script)
+                assert wheel_stat.st_mode is not None, "Wheel stat mode is None"
+                assert script_stat.st_mode is not None, "Script stat mode is None"
+                assert (
+                    wheel_stat.st_mode & 0o777 == 0o644
+                ), f"Wheel permissions incorrect: {oct(wheel_stat.st_mode)}"
+                assert (
+                    script_stat.st_mode & 0o777 == 0o700
+                ), f"Script permissions incorrect: {oct(script_stat.st_mode)}"
 
             # Step 2: Run install script
 

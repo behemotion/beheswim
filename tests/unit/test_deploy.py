@@ -132,13 +132,30 @@ class TestDeployToServer:
         wheel = tmp_path / "swim-0.3.0-py3-none-any.whl"
         wheel.touch()
 
+        # Mock SSH connection
         mock_ssh = mocker.patch("swim.commands.deploy.SSHConnection")
-        mock_ssh.return_value.__enter__ = mocker.MagicMock()
-        mock_ssh.return_value.__exit__ = mocker.MagicMock()
-        mock_ssh.return_value.sftp.return_value.__enter__ = mocker.MagicMock()
-        mock_ssh.return_value.sftp.return_value.__exit__ = mocker.MagicMock()
+        mock_ssh_instance = mocker.MagicMock()
+        mock_ssh.return_value = mock_ssh_instance
+
+        # Mock SFTP session with context manager
+        mock_sftp = mocker.MagicMock()
+        mock_sftp.return_value.__enter__ = mocker.MagicMock(return_value=mock_sftp)
+        mock_sftp.return_value.__exit__ = mocker.MagicMock(return_value=False)
+        mock_ssh_instance.sftp = mock_sftp
+
+        # Mock put and chmod operations
+        mock_sftp.put = mocker.MagicMock()
+        mock_sftp.chmod = mocker.MagicMock()
+
+        # Mock stat to return proper mode
+        mock_wheel_stat = mocker.MagicMock()
+        mock_wheel_stat.st_mode = 0o100644  # Regular file with 644 permissions
+        mock_script_stat = mocker.MagicMock()
+        mock_script_stat.st_mode = 0o100700  # Regular file with 700 permissions
+        mock_sftp.stat.side_effect = [mock_wheel_stat, mock_script_stat]
+
         # Return output without "swims" verification string
-        mock_ssh.return_value.execute.return_value = MagicMock(
+        mock_ssh_instance.execute.return_value = MagicMock(
             stdout="Installation complete", stderr=""
         )
 

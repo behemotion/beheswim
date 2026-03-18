@@ -86,7 +86,9 @@ class TestDeleteCredential:
 
         assert "swim:hosts:web-01:admin" not in mock_keyring
 
-    def test_does_not_error_on_missing_credential(self, mock_keyring: dict[str, str]) -> None:
+    def test_does_not_error_on_missing_credential(
+        self, mock_keyring: dict[str, str]
+    ) -> None:
         """Should not raise error when deleting non-existent credential."""
         # Should not raise
         delete_credential("hosts", "unknown", "admin")
@@ -97,7 +99,14 @@ class TestSudoCredentials:
 
     def test_get_sudo_credential(self, mock_keyring: dict[str, str]) -> None:
         """Should retrieve sudo password with :sudo suffix."""
-        mock_keyring["swim:hosts:web-01:admin:sudo"] = "sudopass"
+        import json
+        from datetime import datetime
+
+        data = {
+            "password": "sudopass",
+            "saved_at": datetime.now().isoformat(),
+        }
+        mock_keyring["swim:hosts:web-01:admin:sudo"] = json.dumps(data)
 
         password = get_sudo_credential("hosts", "web-01", "admin")
 
@@ -105,9 +114,15 @@ class TestSudoCredentials:
 
     def test_set_sudo_credential(self, mock_keyring: dict[str, str]) -> None:
         """Should store sudo password with :sudo suffix."""
+        import json
+        from datetime import datetime
+
         set_sudo_credential("hosts", "web-01", "admin", "sudopass")
 
-        assert mock_keyring["swim:hosts:web-01:admin:sudo"] == "sudopass"
+        stored = mock_keyring["swim:hosts:web-01:admin:sudo"]
+        data = json.loads(stored)
+        assert data["password"] == "sudopass"
+        assert "saved_at" in data
 
     def test_delete_sudo_credential(self, mock_keyring: dict[str, str]) -> None:
         """Should delete sudo password."""
@@ -117,7 +132,9 @@ class TestSudoCredentials:
 
         assert "swim:hosts:web-01:admin:sudo" not in mock_keyring
 
-    def test_sudo_and_regular_credentials_are_separate(self, mock_keyring: dict[str, str]) -> None:
+    def test_sudo_and_regular_credentials_are_separate(
+        self, mock_keyring: dict[str, str]
+    ) -> None:
         """Regular and sudo credentials should be stored separately."""
         set_credential("hosts", "web-01", "admin", "sshpass")
         set_sudo_credential("hosts", "web-01", "admin", "sudopass")
