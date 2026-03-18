@@ -69,7 +69,7 @@ class SwimsSettings:
     command_timeout: float = DEFAULT_COMMAND_TIMEOUT
     plugin_dir: str = DEFAULT_PLUGIN_DIR
     token: str = ""
-    max_requests_per_minute: int = 0   # 0 = disabled
+    max_requests_per_minute: int = 60  # 60 = 1 request per second default
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for serialization."""
@@ -420,7 +420,9 @@ def _serialize_config(config: Config) -> str:
 
         for plugin_name, cmds in sorted(commands_by_plugin.items()):
             for cmd in cmds:
-                lines.append(f"[hosts.{host_key}.commands.{plugin_name}.{cmd.command_name}]")
+                lines.append(
+                    f"[hosts.{host_key}.commands.{plugin_name}.{cmd.command_name}]"
+                )
                 lines.append(f'description = "{cmd.description}"')
                 if cmd.arguments:
                     args_strs = []

@@ -16,6 +16,7 @@ from pathlib import Path
 import click
 
 from swim.core.config import Config, Project, Server, load_config
+from swim.core.errors import ExitCode
 from swim.core.keyring_manager import get_credential, set_credential
 from swim.core.resolver import (
     find_servers_by_alias,
@@ -70,7 +71,9 @@ def run_interactive_session(channel) -> None:
         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, oldtty)
 
 
-def resolve_target(config: Config, target_str: str) -> tuple[Project, Server, str] | None:
+def resolve_target(
+    config: Config, target_str: str
+) -> tuple[Project, Server, str] | None:
     """Resolve a target string to a project, server, and username.
 
     Handles ambiguous aliases by prompting user for selection.
@@ -108,7 +111,9 @@ def resolve_target(config: Config, target_str: str) -> tuple[Project, Server, st
     matches = find_servers_by_alias(config, alias)
     if len(matches) > 1:
         # Prompt user to select
-        console.print(f"\n[warning]Multiple servers found with alias '{alias}':[/warning]\n")
+        console.print(
+            f"\n[warning]Multiple servers found with alias '{alias}':[/warning]\n"
+        )
         for i, (proj, srv) in enumerate(matches, 1):
             console.print(f"  {i}. {srv.alias} @ {proj.name} ({srv.address})")
         console.print()
@@ -170,7 +175,7 @@ def connect_to_server(
     server: Server,
     user: str,
     password: str | None,
-) -> bool:
+) -> ExitCode:
     """Connect to a server and start interactive session.
 
     Args:
@@ -180,7 +185,7 @@ def connect_to_server(
         password: The password (may be None for key auth).
 
     Returns:
-        True if connection was successful.
+        ExitCode.SUCCESS if connection was successful, otherwise error code.
     """
     key_path = None
     if server.ssh_key:
@@ -202,12 +207,12 @@ def connect_to_server(
             channel = conn.get_interactive_channel(width=width, height=height)
             success(f"Connected to {server.alias} ({server.address})")
             run_interactive_session(channel)
-            return True
+            return ExitCode.SUCCESS
     except SSHAuthenticationError:
-        return False
+        return ExitCode.AUTHENTICATION_FAILED
     except SSHConnectionError as e:
         error(str(e))
-        return False
+        return ExitCode.CONNECTION_FAILED
 
 
 def handle_connect(ctx: click.Context, target: str) -> None:
@@ -222,14 +227,15 @@ def handle_connect(ctx: click.Context, target: str) -> None:
 
     if resolved is None:
         error(f"Server not found: {target}")
-        ctx.exit(1)
+        ctx.exit(ExitCode.NOT_FOUND)
 
     project, server, user = resolved
     password = get_password_for_server(project, server, user)
 
     # First connection attempt
-    if connect_to_server(project, server, user, password):
-        ctx.exit(0)
+    result = connect_to_server(project, server, user, password)
+    if result == ExitCode.SUCCESS:
+        ctx.exit(ExitCode.SUCCESS)
 
     # Auth failed - try inline re-authentication
     max_retries = 3
@@ -240,16 +246,19 @@ def handle_connect(ctx: click.Context, target: str) -> None:
         password = prompt_password(f"Password for {user}@{server.address}")
         if not password:
             error("Connection cancelled.")
-            ctx.exit(1)
+            ctx.exit(ExitCode.AUTHENTICATION_FAILED)
 
-        if connect_to_server(project, server, user, password):
+        result = connect_to_server(project, server, user, password)
+        if result == ExitCode.SUCCESS:
             # Save successful credentials
             from rich.prompt import Confirm
 
             if Confirm.ask("Save password to keyring?", default=True):
                 set_credential(project.name, server.alias, user, password)
                 success("Credentials saved.")
-            ctx.exit(0)
+            ctx.exit(ExitCode.SUCCESS)
+
+    ctx.exit(ExitCode.AUTHENTICATION_FAILED)
 
     error("Maximum authentication attempts exceeded.")
     ctx.exit(1)

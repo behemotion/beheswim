@@ -83,7 +83,7 @@ indent-style = "space"
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
-addopts = "-v --tb=short"
+addopts = "-v --tb=short --cov=swim --cov=swim_server --cov-fail-under=70 --cov-report=term-missing"
 
 [tool.coverage.run]
 source = ["swim", "swim_server"]

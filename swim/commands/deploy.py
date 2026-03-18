@@ -13,13 +13,14 @@ from pathlib import Path
 import click
 
 from swim.core.config import Server, load_config
+from swim.core.errors import ExitCode
 from swim.core.keyring_manager import get_credential
 from swim.core.resolver import resolve_targets
 from swim.core.ssh import SSHConnection
 from swim.ui import console, error, info, success, warning
 
 # Embedded install script (minimal version for remote execution)
-INSTALL_SCRIPT = '''#!/bin/bash
+INSTALL_SCRIPT = """#!/bin/bash
 set -e
 
 WHEEL_PATH="$1"
@@ -54,7 +55,7 @@ fi
 
 # Verify
 "${SWIMS_BIN}/swims" --version
-'''
+"""
 
 
 def _find_wheel() -> Path | None:
@@ -111,7 +112,7 @@ def _deploy_to_server(
 
     remote_wheel = f"/tmp/{wheel_path.name}"
 
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.sh', delete=False) as f:
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".sh", delete=False) as f:
         f.write(INSTALL_SCRIPT)
         local_script = f.name
 
@@ -143,14 +144,16 @@ def _deploy_to_server(
                 return False
 
             # Extract version from output
-            for line in result.stdout.split('\n'):
-                if 'swims' in line:
+            for line in result.stdout.split("\n"):
+                if "swims" in line:
                     console.print(f"    [dim]{line.strip()}[/dim]")
                     break
 
             # Step 3: Stop existing daemon if running
             info("  Stopping existing daemon...")
-            conn.execute("swims stop 2>/dev/null || ~/.local/bin/swims stop 2>/dev/null || true")
+            conn.execute(
+                "swims stop 2>/dev/null || ~/.local/bin/swims stop 2>/dev/null || true"
+            )
 
             # Step 4: Start daemon if requested
             if start_daemon:
@@ -175,7 +178,9 @@ def _deploy_to_server(
                 if started:
                     console.print("    [green]Daemon started successfully[/green]")
                 else:
-                    warning("  Daemon did not respond within 10s — check logs with: swims status")
+                    warning(
+                        "  Daemon did not respond within 10s — check logs with: swims status"
+                    )
 
             # Cleanup
             conn.execute(f"rm -f {remote_wheel} {remote_script}")
@@ -217,12 +222,12 @@ def deploy_cmd(target: str, build: bool, start: bool, wheel: str | None) -> None
         wheel_path = _build_wheel()
         if not wheel_path:
             error("Failed to build wheel")
-            raise click.exceptions.Exit(1)
+            raise click.exceptions.Exit(ExitCode.DEPLOY_FAILED)
     else:
         wheel_path = _find_wheel()
         if not wheel_path:
             error("No wheel found. Run 'uv build' or use --wheel option")
-            raise click.exceptions.Exit(1)
+            raise click.exceptions.Exit(ExitCode.DEPLOY_FAILED)
 
     info(f"Using wheel: {wheel_path.name}")
 
@@ -230,7 +235,7 @@ def deploy_cmd(target: str, build: bool, start: bool, wheel: str | None) -> None
     resolved = resolve_targets(target, config)
     if not resolved:
         error(f"Target not found: {target}")
-        raise click.exceptions.Exit(1)
+        raise click.exceptions.Exit(ExitCode.NOT_FOUND)
 
     servers: list[tuple[str, str, Server]] = [
         (project_name, server.alias, server) for project_name, server in resolved

@@ -1,0 +1,496 @@
+openapi: 3.1.0
+info:
+  title: Swims Plugin API
+  description: HTTP API for swims server agent - health checks, plugin commands, and discovery
+  version: 1.0.0
+  contact:
+    name: Swim Project
+
+servers:
+  - url: http://localhost:8018
+    description: Local swims agent (default port)
+
+paths:
+  /health:
+    get:
+      summary: Get system health status
+      description: Returns health status including all loaded plugins
+      operationId: getHealth
+      parameters:
+        - name: verbose
+          in: query
+          description: Include detailed metrics and plugin info
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Health check successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                simple:
+                  summary: Simple health check
+                  value:
+                    status: healthy
+                    message: All systems operational
+                    timestamp: "2025-11-30T12:00:00Z"
+                verbose:
+                  summary: Verbose health check
+                  value:
+                    status: healthy
+                    message: All systems operational
+                    timestamp: "2025-11-30T12:00:00Z"
+                    system:
+                      hostname: myserver
+                      uptime: 86400
+                      cpu: 15.5
+                      memory: 42.3
+                    plugins:
+                      - name: llama
+                        version: "1.0.0"
+                        status: healthy
+                        message: Model loaded
+                        duration_ms: 12.5
+                        metrics:
+                          model: mistral-7b
+                          loaded: true
+
+  /plugins:
+    get:
+      summary: List all loaded plugins
+      description: Returns list of all loaded plugins with their metadata and commands
+      operationId: listPlugins
+      responses:
+        '200':
+          description: Plugin list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginListResponse'
+
+  /plugins/{plugin_name}:
+    get:
+      summary: Get plugin details
+      description: Returns detailed information about a specific plugin
+      operationId: getPlugin
+      parameters:
+        - name: plugin_name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Plugin details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginDetail'
+        '404':
+          description: Plugin not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /plugins/{plugin_name}/commands:
+    get:
+      summary: List plugin commands
+      description: Returns all commands available in a plugin
+      operationId: listPluginCommands
+      parameters:
+        - name: plugin_name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Command list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandListResponse'
+        '404':
+          description: Plugin not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /commands:
+    get:
+      summary: List all available commands
+      description: Returns all commands from all plugins for discovery
+      operationId: listAllCommands
+      responses:
+        '200':
+          description: All commands
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllCommandsResponse'
+
+  /execute:
+    post:
+      summary: Execute a plugin command
+      description: Execute a command from a specific plugin with arguments
+      operationId: executeCommand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecuteRequest'
+            examples:
+              loadModel:
+                summary: Load a model
+                value:
+                  plugin: llama
+                  command: load-model
+                  args:
+                    model: mistral-7b
+      responses:
+        '200':
+          description: Command executed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResult'
+        '400':
+          description: Invalid request (missing args, validation failed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Plugin or command not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '408':
+          description: Command timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Command execution failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /reload:
+    post:
+      summary: Reload all plugins
+      description: Trigger hot-reload of all plugins from disk
+      operationId: reloadPlugins
+      responses:
+        '200':
+          description: Reload successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReloadResponse'
+
+components:
+  schemas:
+    HealthStatus:
+      type: string
+      enum: [healthy, unhealthy, degraded, timeout, error]
+
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - message
+        - timestamp
+      properties:
+        status:
+          $ref: '#/components/schemas/HealthStatus'
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        system:
+          $ref: '#/components/schemas/SystemMetrics'
+        plugins:
+          type: array
+          items:
+            $ref: '#/components/schemas/PluginHealth'
+
+    SystemMetrics:
+      type: object
+      properties:
+        hostname:
+          type: string
+        uptime:
+          type: integer
+          description: Uptime in seconds
+        cpu:
+          type: number
+          description: CPU usage percentage
+        memory:
+          type: number
+          description: Memory usage percentage
+        load:
+          type: array
+          items:
+            type: number
+          description: Load averages (1, 5, 15 min)
+
+    PluginHealth:
+      type: object
+      required:
+        - name
+        - status
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        status:
+          $ref: '#/components/schemas/HealthStatus'
+        message:
+          type: string
+        duration_ms:
+          type: number
+        metrics:
+          type: object
+          additionalProperties: true
+        warnings:
+          type: array
+          items:
+            type: string
+
+    PluginMeta:
+      type: object
+      required:
+        - name
+        - version
+        - description
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        description:
+          type: string
+        author:
+          type: string
+
+    PluginListResponse:
+      type: object
+      required:
+        - plugins
+      properties:
+        plugins:
+          type: array
+          items:
+            $ref: '#/components/schemas/PluginSummary'
+
+    PluginSummary:
+      type: object
+      required:
+        - name
+        - version
+        - description
+        - has_health_check
+        - command_count
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        description:
+          type: string
+        has_health_check:
+          type: boolean
+        command_count:
+          type: integer
+
+    PluginDetail:
+      type: object
+      required:
+        - meta
+        - status
+        - commands
+      properties:
+        meta:
+          $ref: '#/components/schemas/PluginMeta'
+        status:
+          type: string
+          enum: [loaded, error, disabled]
+        has_health_check:
+          type: boolean
+        commands:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandSchema'
+        config_schema:
+          type: object
+        loaded_at:
+          type: string
+          format: date-time
+        error_message:
+          type: string
+
+    CommandArgument:
+      type: object
+      required:
+        - name
+        - type
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [string, int, float, bool]
+        required:
+          type: boolean
+          default: true
+        default:
+          oneOf:
+            - type: string
+            - type: integer
+            - type: number
+            - type: boolean
+        description:
+          type: string
+
+    CommandSchema:
+      type: object
+      required:
+        - name
+        - description
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        arguments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandArgument'
+        timeout_override:
+          type: number
+          description: Custom timeout in seconds
+
+    CommandListResponse:
+      type: object
+      required:
+        - plugin
+        - commands
+      properties:
+        plugin:
+          type: string
+        commands:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandSchema'
+
+    AllCommandsResponse:
+      type: object
+      required:
+        - commands
+      properties:
+        commands:
+          type: array
+          items:
+            type: object
+            required:
+              - plugin
+              - command
+              - description
+            properties:
+              plugin:
+                type: string
+              command:
+                type: string
+              description:
+                type: string
+              arguments:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CommandArgument'
+
+    ExecuteRequest:
+      type: object
+      required:
+        - plugin
+        - command
+      properties:
+        plugin:
+          type: string
+          description: Plugin name
+        command:
+          type: string
+          description: Command name
+        args:
+          type: object
+          additionalProperties: true
+          description: Command arguments as key-value pairs
+
+    CommandResult:
+      type: object
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+        exit_code:
+          type: integer
+          default: 0
+        duration_ms:
+          type: number
+
+    ReloadResponse:
+      type: object
+      required:
+        - success
+        - loaded_count
+      properties:
+        success:
+          type: boolean
+        loaded_count:
+          type: integer
+        failed_count:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              file:
+                type: string
+              error:
+                type: string
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: Error code
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: object
+          additionalProperties: true
