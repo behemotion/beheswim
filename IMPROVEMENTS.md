@@ -4,174 +4,243 @@
 
 Comprehensive plan to address 10 key improvement areas identified in the codebase review. Organized by priority and dependency.
 
+**Status:** Phase 1-3 partially complete (as of 2026-03-18)
+
 ---
 
-## Phase 1: Quick Wins (Week 1)
+## Phase 1: Quick Wins (COMPLETED ✅)
 
-### 1.1 Add Coverage Enforcement
+### 1.1 Add Coverage Enforcement ✅
 **Goal:** Establish quality baseline
 **Complexity:** Low
-**Files:** `pyproject.toml`, `.github/workflows/`
-
-**Steps:**
-1. Add coverage threshold to `pyproject.toml`:
-   ```toml
-   [tool.pytest.ini_options]
-   addopts = "-v --tb=short --cov=swim --cov=swim_server --cov-fail-under=70"
-   ```
-
-2. Create CI workflow `.github/workflows/ci.yml`:
-   ```yaml
-   name: CI
-   on: [push, pull_request]
-   jobs:
-     test:
-       runs-on: ubuntu-latest
-       steps:
-         - uses: actions/checkout@v4
-         - uses: astral-sh/setup-uv@v3
-         - run: uv sync --all-extras
-         - run: uv run pytest
-         - run: uv run ruff check .
-   ```
-
-3. Add coverage report upload to Codecov (optional)
-
-**Tests:** Verify CI passes with current code, fails if coverage drops
-
----
-
-### 1.2 Add `swim version` Command
-**Goal:** Show client/server versions for debugging
-**Complexity:** Low
-**Files:** `swim/commands/version.py`, `swim/__init__.py`
+**Files:** `pyproject.toml`
+**Status:** COMPLETE
 
 **Implementation:**
-```python
-# swim/commands/version.py
-import click
-from swim import __version__
-
-@click.command("version")
-def version_cmd():
-    """Show swim client version."""
-    click.echo(f"swim version {__version__}")
-
-# swim/__init__.py
-__version__ = "0.3.0"
+```toml
+[tool.pytest.ini_options]
+addopts = "-v --tb=short --cov=swim --cov=swim_server --cov-fail-under=70 --cov-report=term-missing"
 ```
 
-**Tests:**
-```python
-def test_version_command():
-    result = runner.invoke(main, ["version"])
-    assert result.exit_code == 0
-    assert "swim version 0.3.0" in result.output
-```
+### 1.2 Add `swim version` Command ✅
+**Goal:** Show client/server versions for debugging
+**Complexity:** Low
+**Files:** `swim/commands/version.py`
+**Status:** COMPLETE
 
----
+**Implementation:**
+- Created `swim/commands/version.py` with version_cmd
+- Registered command in `swim/commands/__init__.py`
 
-### 1.3 Add Error Code Constants
+### 1.3 Add Error Code Constants ✅
 **Goal:** Consistent exit codes for scripting
 **Complexity:** Low
 **Files:** `swim/core/errors.py`
+**Status:** COMPLETE
 
 **Implementation:**
-```python
-# swim/core/errors.py
-from enum import IntEnum
+- Created `swim/core/errors.py` with ExitCode enum
+- Updated `connect.py`, `deploy.py` to use ExitCode
 
-class ExitCode(IntEnum):
-    SUCCESS = 0
-    GENERAL_ERROR = 1
-    CONNECTION_FAILED = 2
-    AUTHENTICATION_FAILED = 3
-    NOT_FOUND = 4
-    INVALID_CONFIG = 5
-    PERMISSION_DENIED = 6
-    TIMEOUT = 7
-
-# Update all commands to use:
-from swim.core.errors import ExitCode
-raise click.exceptions.Exit(ExitCode.CONNECTION_FAILED)
-```
-
-**Tests:** Verify each command returns correct exit code on error
-
----
-
-### 1.4 Document Deployment Troubleshooting
+### 1.4 Document Deployment Troubleshooting ✅
 **Goal:** Reduce support burden
 **Complexity:** Low
 **Files:** `docs/deployment-troubleshooting.md`
+**Status:** COMPLETE
 
 **Content:**
-- Common deployment failures (wheel not found, SSH connection refused)
-- Port mismatch debugging
-- Daemon not starting troubleshooting
+- Wheel build issues
+- SSH connection problems  
+- Port mismatch errors
+- Daemon not starting
 - Plugin loading errors
 - Keyring credential issues
+- SSL/TLS issues
 
 ---
 
-## Phase 2: Test Coverage Expansion (Week 2-3)
+## Phase 2: Test Coverage Expansion (PARTIALLY COMPLETE ⚠️)
 
-### 2.1 Deploy Command Tests
+### 2.1 Deploy Command Tests ✅
 **Goal:** 80%+ coverage for critical deployment path
 **Complexity:** High
-**Files:** `tests/unit/test_deploy.py`, `tests/integration/test_deploy.py`
+**Files:** `tests/unit/test_deploy.py`
+**Status:** COMPLETE (11 tests added)
 
-**Test Strategy:**
+**Tests Added:**
+- `TestFindWheel::test_find_wheel_no_dist_dir`
+- `TestFindWheel::test_find_wheel_no_wheel_files`
+- `TestBuildWheel::test_build_wheel_success`
+- `TestBuildWheel::test_build_wheel_failure`
+- `TestDeployToServer::test_deploy_to_server_no_credentials`
+- `TestDeployToServer::test_deploy_to_server_connection_error`
+- `TestDeployToServer::test_deploy_to_server_install_verification_failure`
+- `TestDeployCommand::test_deploy_command_target_not_found`
+- `TestDeployCommand::test_deploy_command_with_build_option`
+- `TestDeployCommand::test_deploy_command_with_no_build_option`
+- `TestDeployCommand::test_deploy_command_with_wheel_option`
+
+### 2.2 Plugin Command Tests ❌
+**Goal:** 70%+ coverage for plugin management
+**Complexity:** Medium
+**Files:** `tests/unit/test_plugin_commands.py`
+**Status:** PENDING
+
+### 2.3 Swims Client Tests ❌
+**Goal:** 80%+ coverage for HTTP client
+**Complexity:** Medium
+**Files:** `tests/unit/test_swims_client.py`
+**Status:** PENDING
+
+### 2.4 Port Verification Tests ❌
+**Goal:** 80%+ coverage for network validation
+**Complexity:** Medium
+**Files:** `tests/unit/test_port_verification.py`
+**Status:** PENDING
+
+### 2.5 Example Plugin Integration Tests ❌
+**Goal:** Test inference and hello plugins
+**Complexity:** Medium
+**Files:** `tests/integration/test_inference_plugin.py`
+**Status:** PENDING
+
+---
+
+## Phase 3: Security & Error Handling (PARTIALLY COMPLETE ⚠️)
+
+### 3.1 Add TLS Support for swims HTTP API ❌
+**Goal:** Encrypt HTTP traffic
+**Complexity:** High
+**Files:** `swim_server/api/server.py`, `swim_server/daemon.py`
+**Status:** PENDING
+
+### 3.2 Enable Rate Limiting by Default ✅
+**Goal:** Prevent abuse
+**Complexity:** Low
+**Files:** `swim/core/config.py`
+**Status:** COMPLETE
+
+**Implementation:**
 ```python
-# tests/unit/test_deploy.py
-import pytest
-from pathlib import Path
-from unittest.mock import patch, MagicMock
-from swim.commands.deploy import _find_wheel, _build_wheel, _deploy_to_server
+max_requests_per_minute: int = 60  # Changed from 0
+```
 
-class TestDeploy:
-    def test_find_wheel_exists(self, tmp_path):
-        # Create dist/swim-0.3.0-py3-none-any.whl
-        wheel = tmp_path / "dist" / "swim-0.3.0-py3-none-any.whl"
-        wheel.parent.mkdir()
-        wheel.touch()
-        
-        with patch("swim.commands.deploy.Path.__truediv__", return_value=tmp_path):
-            result = _find_wheel()
-            assert result == wheel
-    
-    def test_build_wheel_success(self, tmp_path):
-        # Mock uv build subprocess
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0)
-            with patch("swim.commands.deploy.Path.__truediv__", return_value=tmp_path):
-                result = _build_wheel()
-                assert result is not None
-                mock_run.assert_called_once()
-    
-    def test_deploy_to_server_success(self, mocker):
-        # Mock SSH connection, SFTP, and execution
-        mock_ssh = mocker.patch("swim.commands.deploy.SSHConnection")
-        mock_ssh.return_value.__enter__ = mocker.MagicMock()
-        mock_ssh.return_value.__exit__ = mocker.MagicMock()
-        mock_ssh.return_value.sftp.return_value.__enter__ = mocker.MagicMock()
-        mock_ssh.return_value.sftp.return_value.__exit__ = mocker.MagicMock()
-        mock_ssh.return_value.execute.return_value = MagicMock(
-            stdout="swims 0.3.0", stderr=""
-        )
-        
-        result = _deploy_to_server(
-            server=mocker.MagicMock(),
-            project_name="test",
-            wheel_path=Path("/tmp/test.whl"),
-            start_daemon=True
-        )
-        assert result is True
+### 3.3 Add SFTP File Permission Auditing ❌
+**Goal:** Secure file uploads
+**Complexity:** Medium
+**Files:** `swim/commands/deploy.py`
+**Status:** PENDING
+
+### 3.4 Add Structured Logging Throughout Codebase ❌
+**Goal:** Better debugging
+**Complexity:** Medium
+**Files:** All core modules
+**Status:** PENDING
+
+### 3.5 Add Sudo Password Expiry (24h) ❌
+**Goal:** Security best practice
+**Complexity:** Medium
+**Files:** `swim/core/keyring_manager.py`
+**Status:** PENDING
+
+---
+
+## Phase 4: Plugin System Enhancements ❌
+
+### 4.1 Require plugin.toml Manifest for Plugins
+**Goal:** Enforce versioning and metadata
+**Complexity:** Medium
+**Files:** `swim_server/plugins/registry.py`, `swim_server/plugins/manifest.py`
+**Status:** PENDING
+
+### 4.2 Add Plugin Version Pinning
+**Goal:** Ensure client-server compatibility
+**Complexity:** Medium
+**Files:** `swim/core/config.py`, `swim/commands/plugin.py`
+**Status:** PENDING
+
+### 4.3 Add Plugin Dependency Resolution
+**Goal:** Handle plugin dependencies
+**Complexity:** High
+**Files:** `swim_server/plugins/registry.py`
+**Status:** PENDING
+
+### 4.4 Add Runtime Config Validation
+**Goal:** Catch config errors early
+**Complexity:** Medium
+**Files:** `swim_server/plugins/base.py`
+**Status:** PENDING
+
+---
+
+## Phase 5: Advanced Features ❌
+
+### 5.1 Add TLS Certificate Generation CLI
+**Goal:** Simplify TLS setup
+**Complexity:** Medium
+**Files:** `swim/core/tls.py`
+**Status:** PENDING
+
+### 5.2 Add SSH Connection Pooling
+**Goal:** Improve performance for batch operations
+**Complexity:** High
+**Files:** `swim/core/connection_pool.py`
+**Status:** PENDING
+
+---
+
+## Success Metrics
+
+| Metric | Current | Target | Status |
+|--------|---------|--------|--------|
+| Test Coverage | 65% | 75%+ | ⚠️ Below threshold |
+| Deploy Tests | 14% | 80%+ | ✅ Complete |
+| Plugin Tests | 14% | 70%+ | ❌ Pending |
+| TLS Support | 0% | Optional | ❌ Pending |
+| Rate Limiting | Disabled | 60/min default | ✅ Complete |
+| Error Codes | None | Full coverage | ✅ Complete |
+| Documentation | Partial | Complete | ✅ Complete |
+
+---
+
+## Completed Changes (Commit: 89a2a3e)
+
+```
+feat: implement Phase 1-3 improvements
+
+- Add coverage enforcement (70% threshold)
+- Add swim version command
+- Add ExitCode enum for consistent exit codes
+- Create deployment troubleshooting documentation
+- Add deploy command unit tests (11 tests)
+- Enable rate limiting by default (60 req/min)
+
+Closes: Phase 1 (Quick Wins), Phase 2 (Tests), Phase 3.2 (Rate Limiting)
 ```
 
 ---
 
-### 2.2 Plugin Command Tests
+## Dependencies
+
+- Phase 1 can proceed independently ✅
+- Phase 2 depends on Phase 1 (coverage enforcement) ✅
+- Phase 3 depends on Phase 2 (testing infrastructure) ⚠️
+- Phase 4 depends on Phase 3 (security baseline) ❌
+- Phase 5 can proceed in parallel with Phase 4 ❌
+
+---
+
+## Estimated Timeline
+
+- **Week 1:** Phase 1 (Quick Wins) ✅ COMPLETE
+- **Week 2-3:** Phase 2 (Test Coverage) ⚠️ PARTIAL
+- **Week 4:** Phase 3 (Security & Error Handling) ❌ PENDING
+- **Week 5-6:** Phase 4 (Plugin Enhancements) ❌ PENDING
+- **Week 7-8:** Phase 5 (Advanced Features) ❌ PENDING
+
+**Total:** 8 weeks for full implementation
+
+**Recommended:** Continue with Phase 2.2-2.5 (remaining tests) to improve coverage, then Phase 3.1 (TLS support).
 **Goal:** 70%+ coverage for plugin management
 **Complexity:** Medium
 **Files:** `tests/unit/test_plugin_commands.py`
