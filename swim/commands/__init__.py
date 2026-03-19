@@ -15,6 +15,7 @@ from swim.commands.health import health_cmd
 from swim.commands.list import list_cmd
 from swim.commands.plugin import plugin_cmd
 from swim.commands.remove import remove_cmd
+from swim.commands.tls_generate import tls_generate_cmd
 from swim.commands.update import update_cmd
 from swim.commands.version import version_cmd
 
@@ -30,6 +31,7 @@ __all__ = [
     "remove_cmd",
     "update_cmd",
     "version_cmd",
+    "tls_generate_cmd",
 ]
 
 
@@ -49,3 +51,4 @@ def register_commands(cli: click.Group) -> None:
     cli.add_command(remove_cmd)
     cli.add_command(update_cmd)
     cli.add_command(version_cmd)
+    cli.add_command(tls_generate_cmd)

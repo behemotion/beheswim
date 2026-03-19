@@ -70,6 +70,8 @@ class SwimsSettings:
     plugin_dir: str = DEFAULT_PLUGIN_DIR
     token: str = ""
     max_requests_per_minute: int = 60  # 60 = 1 request per second default
+    tls_cert: str | None = None  # Path to TLS certificate
+    tls_key: str | None = None  # Path to TLS private key
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for serialization."""
@@ -80,6 +82,8 @@ class SwimsSettings:
             "plugin_dir": self.plugin_dir,
             "token": self.token,
             "max_requests_per_minute": self.max_requests_per_minute,
+            "tls_cert": self.tls_cert,
+            "tls_key": self.tls_key,
         }
 
 

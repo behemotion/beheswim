@@ -150,6 +150,7 @@ def get_config_port() -> int:
     # Try to load from config
     try:
         from swim.core.config import load_config
+
         config = load_config()
         return config.settings.swims.port
     except Exception:
@@ -199,6 +200,7 @@ def start_foreground(
     # Load config for plugin settings
     try:
         from swim.core.config import load_config
+
         config = load_config()
         plugins_config = config.plugins
         plugin_timeout = config.settings.swims.plugin_timeout
@@ -226,10 +228,22 @@ def start_foreground(
     # Setup SIGHUP handler for hot-reload
     signal.signal(signal.SIGHUP, _sighup_handler)
 
-    # Create and start HTTP server
+    # Create and start HTTP server with TLS support
     _token = config.settings.swims.token if config is not None else ""
-    _max_rpm = config.settings.swims.max_requests_per_minute if config is not None else 0
-    _server = create_server(host, port, _registry, token=_token, max_requests_per_minute=_max_rpm)
+    _max_rpm = (
+        config.settings.swims.max_requests_per_minute if config is not None else 0
+    )
+    _tls_cert = config.settings.swims.tls_cert if config is not None else None
+    _tls_key = config.settings.swims.tls_key if config is not None else None
+    _server = create_server(
+        host,
+        port,
+        _registry,
+        token=_token,
+        max_requests_per_minute=_max_rpm,
+        cert_file=_tls_cert,
+        key_file=_tls_key,
+    )
 
     # Write PID file
     write_pid_file(pid_file, os.getpid())
@@ -263,8 +277,8 @@ def stop(pid_file: Path) -> None:
         raise DaemonError("Daemon is not running")
 
     # Send SIGTERM to the process
+    proc = psutil.Process(pid)
     try:
-        proc = psutil.Process(pid)
         proc.terminate()
         proc.wait(timeout=5)
     except psutil.NoSuchProcess:
