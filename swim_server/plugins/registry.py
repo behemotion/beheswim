@@ -25,6 +25,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from swim.core.version import check_min_version
 from swim_server.plugins.base import (
     CommandArgument,
     CommandResult,
@@ -35,7 +36,7 @@ from swim_server.plugins.base import (
     PluginMeta,
     PluginStatus,
 )
-from swim_server.plugins.manifest import load_manifest
+from swim_server.plugins.manifest import ManifestValidationError, load_manifest
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,18 @@ class PluginConfigError(PluginValidationError):
     pass
 
 
+class DependencyError(PluginValidationError):
+    """Raised when plugin dependency resolution fails."""
+
+    pass
+
+
+class DependencyCycleError(DependencyError):
+    """Raised when a dependency cycle is detected."""
+
+    pass
+
+
 @dataclass
 class PluginRegistry:
     """Central registry for all plugins.
@@ -78,6 +91,9 @@ class PluginRegistry:
     plugin_timeout: float = 5.0
     command_timeout: float = 30.0
     plugins_config: dict[str, dict[str, Any]] = field(default_factory=dict)
+    require_manifest: bool = False
+    plugin_versions: dict[str, str] = field(default_factory=dict)
+    _dependency_graph: dict[str, list[str]] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
         """Initialize the thread pool executor."""
@@ -149,10 +165,57 @@ class PluginRegistry:
         configure_fn = self._extract_configure_fn(module)
         set_logger_fn = self._extract_set_logger_fn(module)
 
-        # Load manifest sidecar if present
-        manifest = load_manifest(plugin_path)
+        # Load manifest sidecar (required if configured)
+        try:
+            manifest = load_manifest(plugin_path, require=self.require_manifest)
+        except ManifestValidationError as e:
+            raise PluginValidationError(
+                f"Plugin manifest validation failed: {e}"
+            ) from e
 
-        # Merge manifest config_defaults under plugins_config (user values win)
+        # Validate version pinning if configured
+        if manifest and meta.name in self.plugin_versions:
+            pinned_version = self.plugin_versions[meta.name]
+            if manifest.version != pinned_version:
+                raise PluginValidationError(
+                    f"Plugin '{meta.name}' version '{manifest.version}' does not match "
+                    f"pinned version '{pinned_version}' in config"
+                )
+
+        # Check dependencies if manifest exists
+        if manifest and manifest.dependencies:
+            self._check_dependencies(meta.name, manifest.dependencies)
+
+        # If manifest is required, validate it matches PLUGIN_META
+        if self.require_manifest and manifest:
+            if manifest.name != meta.name:
+                raise PluginValidationError(
+                    f"Manifest name '{manifest.name}' does not match PLUGIN_META name '{meta.name}'"
+                )
+            if manifest.version != meta.version:
+                raise PluginValidationError(
+                    f"Manifest version '{manifest.version}' does not match PLUGIN_META version '{meta.version}'"
+                )
+
+            # Check minimum swims version requirement
+            if manifest.min_swims:
+                try:
+                    # Get current swims version from __init__
+                    from swim_server import __version__ as server_version
+
+                    meets_req, msg = check_min_version(
+                        manifest.min_swims, server_version
+                    )
+                    if not meets_req:
+                        raise PluginValidationError(
+                            f"Plugin '{manifest.name}' requires swims {manifest.min_swims}, "
+                            f"but running {server_version}"
+                        )
+                except ImportError:
+                    # Version not available, skip check
+                    pass
+
+        # Merge manifest config defaults under plugins_config (user values win)
         effective_user_cfg: dict[str, Any] | None = None
         if manifest and manifest.config_defaults:
             merged = dict(manifest.config_defaults)
@@ -160,7 +223,9 @@ class PluginRegistry:
             effective_user_cfg = merged
 
         # Apply plugin config (pass merged config explicitly if manifest defaults present)
-        self._apply_plugin_config(module, meta.name, configure_fn, user_cfg=effective_user_cfg)
+        self._apply_plugin_config(
+            module, meta.name, configure_fn, user_cfg=effective_user_cfg
+        )
 
         # Inject logger
         if set_logger_fn is not None:
@@ -206,6 +271,85 @@ class PluginRegistry:
         logger.info(f"Unloaded plugin: {name}")
         return True
 
+    def _build_dependency_graph(self, plugins: list[Path]) -> dict[str, list[str]]:
+        """Build dependency graph from discovered plugin files.
+
+        Args:
+            plugins: List of plugin file paths.
+
+        Returns:
+            Dictionary mapping plugin name to list of dependency names.
+        """
+        graph: dict[str, list[str]] = {}
+
+        for plugin_path in plugins:
+            manifest = load_manifest(plugin_path, require=False)
+            # Use manifest name if available, otherwise use file stem
+            plugin_name = (
+                manifest.name if manifest and manifest.name else plugin_path.stem
+            )
+            if manifest and manifest.dependencies:
+                graph[plugin_name] = manifest.dependencies
+            else:
+                graph[plugin_name] = []
+
+        return graph
+
+    def _topological_sort(self, graph: dict[str, list[str]]) -> list[str]:
+        """Perform topological sort on dependency graph.
+
+        Args:
+            graph: Dependency graph mapping plugin name to dependencies.
+
+        Returns:
+            List of plugin names in load order (dependencies first).
+
+        Raises:
+            DependencyCycleError: If a dependency cycle is detected.
+        """
+        visited: set[str] = set()
+        temp_visited: set[str] = set()
+        result: list[str] = []
+
+        def visit(node: str) -> None:
+            if node in temp_visited:
+                raise DependencyCycleError(
+                    f"Dependency cycle detected involving plugin '{node}'"
+                )
+            if node in visited:
+                return
+
+            temp_visited.add(node)
+
+            for dep in graph.get(node, []):
+                visit(dep)
+
+            temp_visited.remove(node)
+            visited.add(node)
+            result.append(node)
+
+        for node in graph:
+            if node not in visited:
+                visit(node)
+
+        return result
+
+    def _check_dependencies(self, plugin_name: str, dependencies: list[str]) -> None:
+        """Check that plugin dependencies are satisfied.
+
+        Args:
+            plugin_name: Name of the plugin being checked.
+            dependencies: List of required dependency names.
+
+        Raises:
+            DependencyError: If a dependency is not found.
+        """
+        for dep in dependencies:
+            if dep not in self.plugins:
+                raise DependencyError(
+                    f"Plugin '{plugin_name}' requires '{dep}', but it is not loaded"
+                )
+
     def reload_all(self) -> tuple[int, int]:
         """Reload all plugins from disk.
 
@@ -214,6 +358,9 @@ class PluginRegistry:
 
         Returns:
             Tuple of (loaded_count, error_count).
+
+        Raises:
+            DependencyCycleError: If a dependency cycle is detected.
         """
         logger.info("Reloading all plugins")
 
@@ -226,11 +373,43 @@ class PluginRegistry:
 
         self.load_errors.clear()
 
-        # Discover and load
+        # Discover plugins and build dependency graph
+        plugin_paths = self.discover()
+        if not plugin_paths:
+            self.last_reload = datetime.now(UTC)
+            logger.info("No plugins to load")
+            return 0, 0
+
+        # Build dependency graph and resolve load order
+        try:
+            dep_graph = self._build_dependency_graph(plugin_paths)
+            load_order = self._topological_sort(dep_graph)
+            logger.info(f"Plugin load order: {' -> '.join(load_order)}")
+        except DependencyCycleError as e:
+            logger.error(f"Dependency cycle detected: {e}")
+            # Restore snapshot on cycle error
+            self._restore_snapshot(snapshot)
+            raise
+
+        # Create ordered mapping from name to path
+        name_to_path: dict[str, Path] = {}
+        for path in plugin_paths:
+            manifest = load_manifest(path, require=False)
+            name = manifest.name if manifest and manifest.name else path.stem
+            name_to_path[name] = path
+
+        # Load plugins in dependency order
         loaded = 0
         errors = 0
 
-        for plugin_path in self.discover():
+        for plugin_name in load_order:
+            plugin_path = name_to_path.get(plugin_name)
+            if not plugin_path:
+                logger.warning(
+                    f"Plugin '{plugin_name}' not found in discovered plugins"
+                )
+                continue
+
             try:
                 self.load(plugin_path)
                 loaded += 1
@@ -246,7 +425,9 @@ class PluginRegistry:
 
         # Catastrophic failure: all plugins failed — attempt rollback
         if loaded == 0 and errors > 0 and snapshot:
-            logger.critical("All plugins failed to load — attempting rollback from snapshot")
+            logger.critical(
+                "All plugins failed to load — attempting rollback from snapshot"
+            )
             self._restore_snapshot(snapshot)
 
         return loaded, errors
@@ -285,7 +466,9 @@ class PluginRegistry:
         """
         return list(self.plugins.values())
 
-    def run_all_health_checks(self, timeout: float | None = None) -> list[tuple[Plugin, HealthCheckResult]]:
+    def run_all_health_checks(
+        self, timeout: float | None = None
+    ) -> list[tuple[Plugin, HealthCheckResult]]:
         """Run all plugin health checks in parallel.
 
         Submits all health checks concurrently, then collects results within
@@ -307,7 +490,11 @@ class PluginRegistry:
 
         assert self._executor is not None, "Executor not initialized"
         # Split into plugins with and without health checks
-        with_check = [(p, self._executor.submit(p.health_check)) for p in plugins if p.health_check is not None]
+        with_check = [
+            (p, self._executor.submit(p.health_check))
+            for p in plugins
+            if p.health_check is not None
+        ]
         without_check = [p for p in plugins if p.health_check is None]
 
         results: list[tuple[Plugin, HealthCheckResult]] = []
@@ -333,14 +520,21 @@ class PluginRegistry:
             results.append((plugin, result))
 
         for plugin in without_check:
-            results.append((plugin, HealthCheckResult(
-                status=HealthStatus.HEALTHY,
-                message="No health check defined",
-            )))
+            results.append(
+                (
+                    plugin,
+                    HealthCheckResult(
+                        status=HealthStatus.HEALTHY,
+                        message="No health check defined",
+                    ),
+                )
+            )
 
         return results
 
-    def run_health_check(self, plugin: Plugin, timeout: float | None = None) -> HealthCheckResult:
+    def run_health_check(
+        self, plugin: Plugin, timeout: float | None = None
+    ) -> HealthCheckResult:
         """Run a plugin's health check with timeout.
 
         Args:
@@ -443,7 +637,9 @@ class PluginRegistry:
 
             if uses_cancel:
                 cancel_event = threading.Event()
-                future = self._executor.submit(command.execute, _cancel=cancel_event, **args)
+                future = self._executor.submit(
+                    command.execute, _cancel=cancel_event, **args
+                )
             else:
                 future = self._executor.submit(command.execute, **args)
 
@@ -490,6 +686,31 @@ class PluginRegistry:
                     }
                 )
         return commands
+
+    def _resolve_load_order(self) -> list[str]:
+        """Resolve optimal plugin load order based on dependencies.
+
+        Returns:
+            List of plugin names in dependency-respecting order.
+        """
+        # Topological sort of dependency graph
+        visited: set[str] = set()
+        order: list[str] = []
+
+        def visit(name: str) -> None:
+            if name in visited:
+                return
+            visited.add(name)
+            # Visit dependencies first
+            for dep in self._dependency_graph.get(name, []):
+                if dep in self.plugins:
+                    visit(dep)
+            order.append(name)
+
+        for name in self.plugins:
+            visit(name)
+
+        return order
 
     def shutdown(self) -> None:
         """Shutdown the registry and release resources."""
@@ -551,7 +772,9 @@ class PluginRegistry:
         if not version:
             raise PluginValidationError("PLUGIN_META must include 'version'")
         if not VERSION_PATTERN.match(version):
-            raise PluginValidationError(f"Invalid version '{version}': must be semver format (e.g., 1.0.0)")
+            raise PluginValidationError(
+                f"Invalid version '{version}': must be semver format (e.g., 1.0.0)"
+            )
 
         description = meta_dict.get("description")
         if not description:
@@ -647,7 +870,9 @@ class PluginRegistry:
 
         configure_fn(final_cfg)
 
-    def _extract_commands(self, module: ModuleType, plugin_name: str) -> dict[str, PluginCommand]:
+    def _extract_commands(
+        self, module: ModuleType, plugin_name: str
+    ) -> dict[str, PluginCommand]:
         """Extract commands from module.
 
         Args:
@@ -668,7 +893,9 @@ class PluginRegistry:
         commands: dict[str, PluginCommand] = {}
         for cmd_name, cmd_def in commands_dict.items():
             if not COMMAND_NAME_PATTERN.match(cmd_name):
-                logger.warning(f"Invalid command name '{cmd_name}' in plugin {plugin_name}")
+                logger.warning(
+                    f"Invalid command name '{cmd_name}' in plugin {plugin_name}"
+                )
                 continue
 
             if not isinstance(cmd_def, dict):

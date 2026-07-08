@@ -6,6 +6,7 @@ Provides SwimsClient for communicating with the swims HTTP API.
 from __future__ import annotations
 
 import json
+import subprocess
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -78,11 +79,82 @@ class SwimsClient:
                 message = str(e)
             raise SwimsClientError(f"HTTP {e.code}: {message}") from e
         except urllib.error.URLError as e:
-            raise SwimsClientError(f"Connection failed: {e.reason}") from e
+            # macOS Local Network Privacy silently blocks raw-socket connections
+            # (ENETUNREACH/EHOSTUNREACH) from unsigned/ad-hoc-signed Python
+            # interpreters (e.g. uv-managed venvs) even when the host is reachable.
+            # curl is Apple-signed and exempt, so shell out to it as a fallback.
+            try:
+                return self._request_via_curl(method, url, body, headers)
+            except SwimsClientError:
+                raise SwimsClientError(f"Connection failed: {e.reason}") from e
         except TimeoutError:
             raise SwimsClientError("Request timed out") from None
         except Exception as e:
             raise SwimsClientError(f"Request failed: {e}") from e
+
+    def _request_via_curl(
+        self,
+        method: str,
+        url: str,
+        body: bytes | None,
+        headers: dict[str, str],
+    ) -> dict[str, Any]:
+        """Fall back to curl when urllib cannot open a raw socket.
+
+        Args:
+            method: HTTP method.
+            url: Full request URL.
+            body: Encoded request body, if any.
+            headers: Request headers.
+
+        Returns:
+            Parsed JSON response.
+
+        Raises:
+            SwimsClientError: If the curl request fails.
+        """
+        cmd = [
+            "curl",
+            "-s",
+            "-w",
+            "\n%{http_code}",
+            "--max-time",
+            str(self.timeout),
+            "-X",
+            method,
+        ]
+        for key, value in headers.items():
+            cmd += ["-H", f"{key}: {value}"]
+        if body is not None:
+            cmd += ["--data-binary", "@-"]
+        cmd.append(url)
+
+        try:
+            proc = subprocess.run(
+                cmd, input=body, capture_output=True, timeout=self.timeout + 2
+            )
+        except subprocess.TimeoutExpired:
+            raise SwimsClientError("Request timed out") from None
+        except FileNotFoundError:
+            raise SwimsClientError("curl not found for fallback request") from None
+
+        if proc.returncode != 0:
+            stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+            raise SwimsClientError(f"curl failed (exit {proc.returncode}): {stderr}")
+
+        output = proc.stdout.decode("utf-8", errors="replace")
+        body_text, _, status_text = output.rpartition("\n")
+        status = int(status_text) if status_text.isdigit() else 0
+
+        if status >= 400:
+            try:
+                error_body = json.loads(body_text)
+                message = error_body.get("message", f"HTTP {status}")
+            except Exception:
+                message = f"HTTP {status}"
+            raise SwimsClientError(f"HTTP {status}: {message}")
+
+        return json.loads(body_text)
 
     def get_health(self, verbose: bool = False) -> dict[str, Any]:
         """Get health status from swims.

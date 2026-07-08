@@ -1,0 +1,11 @@
+[plugin]
+name = "inference"
+version = "2.3.0"
+description = "Inference server management — reads llama-model.conf directly"
+author = "swim"
+min_swims = "0.2.0"
+
+# Plugin configuration defaults (can be overridden in config.toml)
+[plugin.config_defaults]
+llama_port = 3340
+model_conf = "~/llama/config/llama-model.conf"

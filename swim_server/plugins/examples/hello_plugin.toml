@@ -1,0 +1,6 @@
+[plugin]
+name = "hello"
+version = "1.0.0"
+description = "Hello world plugin for testing"
+author = "swim"
+min_swims = "0.2.0"

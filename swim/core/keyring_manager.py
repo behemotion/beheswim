@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import keyring
 
 if TYPE_CHECKING:
-    from keyring import errors
+    pass
 
 # Keyring service name for all Swim credentials
 SERVICE_NAME = "swim"

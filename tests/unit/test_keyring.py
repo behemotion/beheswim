@@ -115,7 +115,6 @@ class TestSudoCredentials:
     def test_set_sudo_credential(self, mock_keyring: dict[str, str]) -> None:
         """Should store sudo password with :sudo suffix."""
         import json
-        from datetime import datetime
 
         set_sudo_credential("hosts", "web-01", "admin", "sudopass")
 

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import click
 from pathlib import Path
+
+import click
 
 from swim.core.tls import generate_tls_cert
 from swim.ui import error, success

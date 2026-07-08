@@ -11,7 +11,7 @@ from typing import Any
 import click
 
 from swim.core.config import EXEC_HTTP_TIMEOUT, load_config, resolve_swims_port
-from swim.core.resolver import find_server, parse_target
+from swim.core.resolver import resolve_ambiguous_target
 from swim.core.swims_client import SwimsClient, SwimsClientError
 from swim.ui import console, error, success, swims_error
 
@@ -91,14 +91,13 @@ def execute_cmd(target: str, command: str, args: tuple[str, ...]) -> None:
     """
     config = load_config()
 
-    # Parse target
-    parsed = parse_target(target)
-    result = find_server(config, parsed)
+    # Resolve target, trying both user@alias and alias@project for 2-part targets
+    result = resolve_ambiguous_target(config, target)
     if not result:
         error(f"Server not found: {target}")
         raise click.exceptions.Exit(1)
 
-    _, server = result
+    _, server, _ = result
 
     # Parse plugin:command
     try:

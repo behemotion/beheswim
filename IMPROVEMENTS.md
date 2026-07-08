@@ -119,11 +119,28 @@ addopts = "-v --tb=short --cov=swim --cov=swim_server --cov-fail-under=70 --cov-
 - `TestVerifySwimsPort::test_returns_mismatch_when_ports_differ`
 - `TestVerifySwimsPort::test_returns_not_verified_on_ssh_failure`
 
-### 2.5 Example Plugin Integration Tests ❌
+### 2.5 Example Plugin Integration Tests ✅
 **Goal:** Test inference and hello plugins
 **Complexity:** Medium
-**Files:** `tests/integration/test_inference_plugin.py`
-**Status:** PENDING
+**Files:** `tests/integration/test_example_plugins.py`
+**Status:** COMPLETE
+
+**Tests Added:**
+- `TestInferencePlugin::test_inference_plugin_loads_with_manifest`
+- `TestInferencePlugin::test_inference_plugin_commands_exist`
+- `TestInferencePlugin::test_inference_plugin_config_schema`
+- `TestInferencePlugin::test_inference_plugin_config_validation`
+- `TestInferencePlugin::test_inference_plugin_health_check`
+- `TestInferencePlugin::test_inference_plugin_status_command`
+- `TestInferencePlugin::test_inference_plugin_list_models_command`
+- `TestHelloPlugin::test_hello_plugin_loads_with_manifest`
+- `TestHelloPlugin::test_hello_plugin_greet_command`
+- `TestHelloPlugin::test_hello_plugin_echo_command`
+- `TestHelloPlugin::test_hello_plugin_health_check`
+- `TestHelloPlugin::test_hello_plugin_greet_default_name`
+- `TestPluginManifestValidation::test_plugin_without_manifest_fails_when_required`
+- `TestPluginManifestValidation::test_plugin_with_manifest_succeeds`
+- `TestPluginManifestValidation::test_manifest_mismatch_raises_error`
 
 ---
 
@@ -238,31 +255,67 @@ def get_sudo_credential(project: str, alias: str, user: str) -> str | None:
 
 ---
 
-## Phase 4: Plugin System Enhancements ❌ PENDING
+## Phase 4: Plugin System Enhancements ✅ COMPLETE
 
-### 4.1 Require plugin.toml Manifest for Plugins
+### 4.1 Require plugin.toml Manifest for Plugins ✅
 **Goal:** Enforce versioning and metadata
 **Complexity:** Medium
 **Files:** `swim_server/plugins/registry.py`, `swim_server/plugins/manifest.py`
-**Status:** PENDING
+**Status:** COMPLETE
 
-### 4.2 Add Plugin Version Pinning
+**Implementation:**
+- Added `require_manifest` flag to PluginRegistry
+- Manifest validation checks name/version match with PLUGIN_META
+- Config defaults from manifest merged with user config
+
+### 4.2 Add Plugin Version Pinning ✅
 **Goal:** Ensure client-server compatibility
 **Complexity:** Medium
 **Files:** `swim/core/config.py`, `swim/commands/plugin.py`
-**Status:** PENDING
+**Status:** COMPLETE
 
-### 4.3 Add Plugin Dependency Resolution
+**Implementation:**
+```toml
+[settings.swims]
+plugin_versions = { inference = "2.3.0", embedding = "1.0.0" }
+```
+
+**Features:**
+- Plugins fail to load if version doesn't match pinned version
+- Version pinning configured in `settings.swims.plugin_versions`
+
+### 4.3 Add Plugin Dependency Resolution ✅
 **Goal:** Handle plugin dependencies
 **Complexity:** High
 **Files:** `swim_server/plugins/registry.py`
-**Status:** PENDING
+**Status:** COMPLETE
 
-### 4.4 Add Runtime Config Validation
+**Implementation:**
+- Topological sort for dependency ordering
+- Cycle detection with `DependencyCycleError`
+- Missing dependency detection with `DependencyError`
+- Plugins load in dependency order (dependencies first)
+
+**Example manifest:**
+```toml
+[plugin]
+name = "myplugin"
+version = "1.0.0"
+description = "My plugin"
+dependencies = ["base", "utils"]
+```
+
+### 4.4 Add Runtime Config Validation ✅
 **Goal:** Catch config errors early
 **Complexity:** Medium
 **Files:** `swim_server/plugins/base.py`
-**Status:** PENDING
+**Status:** COMPLETE
+
+**Implementation:**
+- CONFIG_SCHEMA validation on plugin load
+- Type checking (int, str, bool, enum)
+- Required field validation
+- `PluginConfigError` raised on validation failure
 
 ---
 

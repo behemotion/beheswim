@@ -72,6 +72,9 @@ class SwimsSettings:
     max_requests_per_minute: int = 60  # 60 = 1 request per second default
     tls_cert: str | None = None  # Path to TLS certificate
     tls_key: str | None = None  # Path to TLS private key
+    plugin_versions: dict[str, str] = field(
+        default_factory=dict
+    )  # Plugin name -> version
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for serialization."""
@@ -84,6 +87,7 @@ class SwimsSettings:
             "max_requests_per_minute": self.max_requests_per_minute,
             "tls_cert": self.tls_cert,
             "tls_key": self.tls_key,
+            "plugin_versions": self.plugin_versions,
         }
 
 
@@ -242,6 +246,9 @@ def _parse_config(data: dict[str, Any]) -> Config:
         plugin_dir=swims_data.get("plugin_dir", DEFAULT_PLUGIN_DIR),
         token=swims_data.get("token", ""),
         max_requests_per_minute=swims_data.get("max_requests_per_minute", 0),
+        tls_cert=swims_data.get("tls_cert"),
+        tls_key=swims_data.get("tls_key"),
+        plugin_versions=swims_data.get("plugin_versions", {}),
     )
     global_settings = GlobalSettings(swims=swims_settings)
 

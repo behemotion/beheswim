@@ -117,3 +117,4 @@ tmp/
 # Claude Code
 .claude/
 .specify/
+.mcp.json

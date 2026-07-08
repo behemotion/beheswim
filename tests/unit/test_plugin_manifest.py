@@ -1,4 +1,5 @@
 """Tests for plugin.toml manifest sidecar loading."""
+
 import textwrap
 
 from swim_server.plugins.manifest import load_manifest
@@ -21,9 +22,12 @@ def test_load_manifest_from_toml(tmp_path):
     assert m.min_swims == "0.2.0"
 
 
-def test_load_manifest_returns_none_when_absent(tmp_path):
-    m = load_manifest(tmp_path / "nomanifest.py")
-    assert m is None
+def test_load_manifest_returns_empty_when_absent(tmp_path):
+    """Test load_manifest returns empty manifest when absent (require=False)."""
+    m = load_manifest(tmp_path / "nomanifest.py", require=False)
+    assert m is not None
+    assert m.name == ""
+    assert m.version == ""
 
 
 def test_manifest_config_defaults(tmp_path):
@@ -44,16 +48,21 @@ def test_manifest_config_defaults(tmp_path):
 
 def test_registry_stores_manifest_on_plugin(tmp_path):
     """Registry sets plugin.manifest when manifest file is present."""
-    (tmp_path / "mplug.py").write_text(textwrap.dedent("""
+    (tmp_path / "mplug.py").write_text(
+        textwrap.dedent("""
         PLUGIN_META = {"name": "mplug", "version": "1.0.0", "description": "test"}
-    """))
-    (tmp_path / "mplug.toml").write_text(textwrap.dedent("""
+    """)
+    )
+    (tmp_path / "mplug.toml").write_text(
+        textwrap.dedent("""
         [plugin]
         name = "mplug"
         version = "2.5.0"
         description = "test"
-    """))
+    """)
+    )
     from swim_server.plugins.registry import PluginRegistry
+
     registry = PluginRegistry(plugin_dir=tmp_path, plugins_config={})
     registry.reload_all()
     plugin = registry.get("mplug")

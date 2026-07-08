@@ -221,6 +221,7 @@ def start_foreground(
         plugins_config=plugins_config,
         plugin_timeout=plugin_timeout,
         command_timeout=command_timeout,
+        require_manifest=True,
     )
     loaded, errors = _registry.reload_all()
     logger.info(f"Initial plugin load: {loaded} loaded, {errors} errors")

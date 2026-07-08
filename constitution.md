@@ -1,86 +1,151 @@
-# Swim Project Constitution
+<!--
+Sync Impact Report
+==================
+Version change: 0.0.0 → 1.0.0 (Initial ratification)
+Modified principles: N/A (initial version)
+Added sections:
+  - Core Principles (I-VI)
+  - Development Workflow
+  - Security Standards
+  - Governance
+Removed sections: None
+Templates requiring updates:
+  - .specify/templates/plan-template.md ✅ (Constitution Check section compatible)
+  - .specify/templates/spec-template.md ✅ (Requirements structure compatible)
+  - .specify/templates/tasks-template.md ✅ (Phase structure compatible)
+Follow-up TODOs: None
+-->
 
-Core principles and guidelines for the Swim project.
-
-## Mission
-
-Swim provides a simple, secure SSH connection manager for managing servers across multiple projects.
+# Swim Constitution
 
 ## Core Principles
 
-### 1. Security First
+### I. Modular Architecture
 
-- **Credentials in keyring only**: Never store passwords or sensitive data in configuration files
-- **SSH key support**: Prefer key-based authentication over passwords
-- **Composite key format**: Use `project:alias:user` for credential isolation
-- **No secrets in logs**: Never log or display credentials
+The Swim codebase MUST maintain strict separation of concerns across clearly defined modules:
 
-### 2. Simplicity Over Features
+- **ui.py**: All visual styling, prompts, tables, and headers. No raw `print()` in logic code.
+- **core/**: System functions including SSH transport, config management, and keyring security.
+- **commands/**: Distinct files for each command group (add.py, connect.py, list.py, etc.).
 
-- **Minimal interface**: `swim <target>` is the primary use case
-- **Sensible defaults**: Works out of the box with minimal configuration
-- **Progressive complexity**: Advanced features available but not required
-- **Single responsibility**: Each command does one thing well
+**Rationale**: Modular boundaries enforce maintainability and enable independent testing of each layer.
 
-### 3. Reliability
+### II. Security-First
 
-- **Atomic config writes**: Use temp file + rename to prevent corruption
-- **Health checks before action**: Verify connectivity before SSH operations
-- **Graceful degradation**: Continue with available features when optional ones fail
-- **Clear error messages**: Tell users what went wrong and how to fix it
+All credential handling MUST follow these non-negotiable rules:
 
-### 4. User Experience
+- No plaintext passwords anywhere in the codebase or config files.
+- All secrets MUST use system keyring with composite key format: `Project:ServerAlias:User`.
+- SSH key paths MUST be configurable per server.
+- Sudo passwords MUST be stored separately in keyring with proper scope.
 
-- **All UI through ui.py**: Consistent styling via Rich theme
-- **Never raw print()**: All output through centralized UI module
-- **Status indicators**: Clear visual feedback for success/warning/error states
-- **Exit codes matter**: Return appropriate codes for scripting
+**Rationale**: Server management tools are high-value targets; security cannot be an afterthought.
 
-### 5. Code Quality
+### III. CLI-Centric Design
 
-- **Python 3.13+**: Leverage modern typing and features
-- **TDD mandatory**: Write tests first, then implementation
-- **Ruff for linting**: Consistent code style enforcement
-- **Type hints everywhere**: Full typing for IDE support and documentation
+The user interface MUST follow a consistent visual and behavioral contract:
 
-## Architecture Decisions
+- All output via Rich library with unified theme:
+  - Prompts: Bold white
+  - Headers: Cyan panels
+  - Success: Bold green with ✔
+  - Error: Bold red with ✖
+  - Warning: Yellow with ⚠
+- Static autocompletion for flags/commands.
+- Dynamic autocompletion for server aliases and project names.
+- Text I/O protocol: stdin/args → stdout, errors → stderr.
 
-### Two-Package Design
+**Rationale**: Consistency reduces cognitive load; CLI users expect predictable behavior.
 
-- **swim**: Client package for managing and connecting to servers
-- **swim_server**: Agent package installed on remote servers for health monitoring
+### IV. Test-First Development
 
-### Health Check Tiers
+TDD is MANDATORY for all feature development:
 
-- **Tier 1**: Network checks (ping, port) - no credentials required
-- **Tier 2**: Agent checks (CPU, memory, load) - requires SSH access
+1. Tests written first and reviewed.
+2. Tests MUST fail before implementation.
+3. Implement minimal code to pass.
+4. Refactor while tests stay green.
 
-### Configuration
+Integration tests MUST cover:
+- SSH connection workflows
+- Keyring operations
+- Config persistence
+- Client-agent communication (when swim_server present)
 
-- **TOML format**: Human-readable, widely supported
-- **XDG compliance**: Config stored in `~/.config/swim/`
-- **Project-based organization**: Servers grouped by project
+**Rationale**: Server management failures have high consequences; untested code is unshipped code.
 
-## Development Guidelines
+### V. Split-Package Architecture
 
-### Testing
+The ecosystem MUST maintain strict separation between packages:
 
-- Unit tests: >90% coverage for core/
-- Integration tests: Component interactions with mocks
-- Contract tests: API/protocol validation
+- **swim (Client)**: CLI tool for admin machine. Installed via `uv tool install swim`. Manages SSH, secrets, and monitoring.
+- **swim_server (Agent)**: Optional server-side daemon. Manual installation. Exposes `swims` command for health metrics.
 
-### Dependencies
+Packages MUST NOT share runtime dependencies. Communication MUST occur only via:
+- SSH transport (REQ-010)
+- Tier 2 health protocol when agent present
 
-Core (swim):
-- click: CLI framework
-- rich: Terminal output
-- keyring: Credential storage
-- paramiko: SSH connections
+**Rationale**: Split-package design enables independent updates and minimizes server-side footprint.
 
-Server (swim_server):
-- psutil: System metrics
+### VI. Simplicity & Performance
 
-### Versioning
+Development MUST favor simplicity over premature abstraction:
 
-- Semantic versioning (MAJOR.MINOR.PATCH)
-- Current: 0.1.0 (alpha development)
+- Client startup MUST complete in <500ms (NFR-001).
+- Minimal dependencies for swim client (NFR-003).
+- Agent MUST be lightweight and low-resource (NFR-004).
+- YAGNI: Only implement what the PRD specifies.
+- No feature flags or backwards-compatibility shims when direct changes suffice.
+
+**Rationale**: SSH clients are used frequently; latency and resource usage directly impact user experience.
+
+## Security Standards
+
+All implementations MUST adhere to:
+
+- OWASP Top 10 prevention (especially command injection via SSH).
+- No credential logging, even in debug mode.
+- Secure input for all password fields (no echo).
+- Validation at system boundaries (user input, SSH responses).
+
+## Development Workflow
+
+### Code Review Requirements
+
+Every PR MUST verify:
+1. Modular boundaries respected (no cross-layer imports).
+2. All secrets use keyring, never plaintext.
+3. UI consistency with Rich theme.
+4. Tests exist and fail before implementation.
+5. Performance budget maintained (<500ms startup).
+
+### Quality Gates
+
+- All tests pass before merge.
+- No linting errors.
+- Documentation updated for user-facing changes.
+
+## Governance
+
+This constitution supersedes all other development practices for the Swim project.
+
+### Amendment Procedure
+
+1. Propose changes via PR with rationale.
+2. Document impact on existing code.
+3. Provide migration plan if breaking.
+4. Update version according to semantic rules below.
+
+### Versioning Policy
+
+- **MAJOR**: Principle removal or incompatible redefinition.
+- **MINOR**: New principle added or materially expanded.
+- **PATCH**: Clarifications, wording, non-semantic refinements.
+
+### Compliance Review
+
+- All PRs MUST include constitution compliance check.
+- Violations require documented justification.
+- Use CLAUDE.md for runtime development guidance.
+
+**Version**: 1.0.0 | **Ratified**: 2025-11-29 | **Last Amended**: 2025-11-29
