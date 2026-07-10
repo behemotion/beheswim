@@ -78,7 +78,7 @@ Install `swim` and `swims` commands globally so they're available from any direc
 
 ```bash
 # Install globally using uv tool (with server extras for swims command)
-uv tool install --force "/Users/alexandr/Repository/PROJECTS/swim[server]"
+uv tool install --force "/Users/alexandr/Repo/BEHEMOTION-PUB/swim[server]"
 
 # Verify installation
 swim --version   # Should output: swim 0.1.0
@@ -90,7 +90,7 @@ swims --version  # Should output: swims 0.1.0
 After making code changes, reinstall to update the global commands:
 
 ```bash
-uv tool install --force "/Users/alexandr/Repository/PROJECTS/swim[server]"
+uv tool install --force "/Users/alexandr/Repo/BEHEMOTION-PUB/swim[server]"
 ```
 
 ### Test Strategy
@@ -205,20 +205,20 @@ Both servers are in the `homelab` swim project. Credentials stored in system key
 | strix-halo | strix-halo | 192.168.88.56 | aleksandr | Arch/ROCm | Inference (llama.cpp :3340, 122GB GTT) |
 | abraxas | abraxas-pc | 192.168.88.20 | abraxas | Ubuntu 24.04 | Embeddings (llama.cpp :3340, RTX 5060 Ti) |
 
-**swims status as of 2026-02-26:** Both running v0.2.0, plugins loaded.
+**swims status as of 2026-07-10:** strix-halo running v0.3.0, daemon up, `inference` plugin loaded (1 plugin, 6 commands). abraxas has swims v0.3.0 *installed* but the daemon is **not running** (`swims status --json` reports `"running": false`, nothing listening on :8018) and its plugin directory is empty — the `embedding` plugin source doesn't exist anywhere in this repo (hand-written directly on that box at some point, now gone). `swim health --ssh`'s Tier 2 check still reports "Agent: Running" for abraxas because it only checks that `swims status --json` exits 0 and parses, not that the daemon itself is up — don't trust that column alone for abraxas.
 
 ```bash
 # Quick semi-production checks
 swim health strix-halo --ssh       # Tier 1+2 health
-swim health abraxas --ssh          # Tier 1+2 health
+swim health abraxas --ssh          # Tier 1+2 health (see caveat above)
 swim exec strix-halo inference:status        # Inference services + GPU
-swim exec strix-halo inference:list_models   # All 11 available models
+swim exec strix-halo inference:list_models   # All 5 available models
 swim exec strix-halo inference:gpu_memory    # AMD GTT memory via sysfs
-swim exec abraxas embedding:status           # Embedding server status
+# swim exec abraxas embedding:status         # NOT AVAILABLE — no plugin loaded on abraxas
 
 # Verbose HTTP health (includes system metrics + plugin details)
-curl 'http://192.168.88.56:8018/health?verbose=true'
-curl 'http://192.168.88.20:8018/health?verbose=true'
+curl 'http://192.168.88.56:8018/health?verbose=true'   # works
+curl 'http://192.168.88.20:8018/health?verbose=true'   # unreachable — daemon not running
 ```
 
 ### Deployed Plugins
@@ -231,8 +231,7 @@ curl 'http://192.168.88.20:8018/health?verbose=true'
 - `inference:gpu_memory` — AMD GTT bytes via `/sys/class/drm/card0/device/mem_info_gtt_*`
 - Old bash `/usr/local/bin/swim` is no longer used by swims; can be kept or removed independently
 
-**abraxas** — `embedding` plugin (deployed to `~/.config/swim/plugins/embedding.py`):
-- `embedding:status` — llama-embedding.service systemd status + HTTP health
+**abraxas** — no plugin currently loaded. A prior `embedding` plugin (`~/.config/swim/plugins/embedding.py`, `embedding:status` for llama-embedding.service systemd status + HTTP health) was hand-written directly on the box and is now gone — its source was never committed to this repo, so it can't be redeployed as-is. The swims daemon on abraxas is also currently stopped (see status note above); restoring embeddings requires both starting the daemon and re-authoring the plugin.
 
 ### Manual Deployment Steps
 
