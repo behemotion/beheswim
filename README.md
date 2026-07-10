@@ -1,6 +1,15 @@
 # Swim
 
-SSH connection manager for your servers.
+SSH connection manager for your servers — and a way to let automated agents
+operate on them without ever handing over SSH access.
+
+Full SSH is all-or-nothing: whoever holds the key can run anything, as any
+user. That's the wrong shape of access for an agent. Swim's `swims` server
+agent exposes a fixed, named set of plugin commands over HTTP instead
+(`inference:status`, `inference:switch`, `embedding:status`, ...) — an agent
+gets exactly those levers and nothing else. The `swim` CLI's SSH features
+(connect, deploy, health) are for the human operator setting that up, not for
+agents.
 
 ## Installation
 

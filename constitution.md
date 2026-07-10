@@ -1,13 +1,10 @@
 <!--
 Sync Impact Report
 ==================
-Version change: 0.0.0 → 1.0.0 (Initial ratification)
-Modified principles: N/A (initial version)
+Version change: 1.0.0 → 1.1.0
+Modified principles: N/A
 Added sections:
-  - Core Principles (I-VI)
-  - Development Workflow
-  - Security Standards
-  - Governance
+  - Mission
 Removed sections: None
 Templates requiring updates:
   - .specify/templates/plan-template.md ✅ (Constitution Check section compatible)
@@ -17,6 +14,30 @@ Follow-up TODOs: None
 -->
 
 # Swim Constitution
+
+## Mission
+
+Swim exists so that automated agents can act on a server without holding SSH
+access to it.
+
+Full SSH is convenient but all-or-nothing: anything with the key can run
+anything, as any user, forever. That is the wrong shape of access to hand to
+an agent. Swim's answer is the **swims agent + plugin system**: the operator
+defines a fixed, named set of commands a plugin is allowed to expose
+(`inference:status`, `inference:switch`, `embedding:status`, ...), the agent
+only ever sees that command surface over HTTP, and anything not exposed as a
+plugin command simply isn't reachable — no shell, no arbitrary file access,
+no lateral movement.
+
+The `swim` client's SSH features (connect, deploy, health) exist to let a
+human operator set this up and maintain it. They are the on-ramp, not the
+point. The point is the levers and knobs on the other side: enough for an
+agent to do real, useful work — restart a service, switch a model, read
+metrics — without ever being handed the keys to the house.
+
+Every feature added to Swim should be judged against this: does it widen the
+useful, safe surface an agent can act on, without widening what an agent
+could break.
 
 ## Core Principles
 
@@ -148,4 +169,4 @@ This constitution supersedes all other development practices for the Swim projec
 - Violations require documented justification.
 - Use CLAUDE.md for runtime development guidance.
 
-**Version**: 1.0.0 | **Ratified**: 2025-11-29 | **Last Amended**: 2025-11-29
+**Version**: 1.1.0 | **Ratified**: 2025-11-29 | **Last Amended**: 2026-07-08
