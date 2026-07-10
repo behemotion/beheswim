@@ -508,3 +508,64 @@ class TestCliFallback:
         assert mock_ssh.exec_command.call_count == 0, "paramiko must not be used"
         assert len(calls) == 2
         assert calls[1][-1] == "echo hello"
+
+
+class TestCliSftpShim:
+    """Tests for the scp/ssh-backed SFTP shim used under CLI fallback."""
+
+    def _activate_cli_fallback(
+        self, mock_ssh: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ):
+        import subprocess
+
+        import paramiko
+
+        underlying = OSError(65, "No route to host")
+        mock_ssh.connect.side_effect = paramiko.ssh_exception.NoValidConnectionsError(
+            {("192.168.1.10", 22): underlying}
+        )
+
+        calls: list[list[str]] = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            if cmd[0] == "ssh" and cmd[-1] == "true":
+                return subprocess.CompletedProcess(cmd, returncode=0, stdout=b"", stderr=b"")
+            if cmd[0] == "scp":
+                return subprocess.CompletedProcess(cmd, returncode=0, stdout=b"", stderr=b"")
+            if cmd[-1].startswith("stat -c"):
+                return subprocess.CompletedProcess(cmd, returncode=0, stdout=b"644\n", stderr=b"")
+            if cmd[-1].startswith("chmod"):
+                return subprocess.CompletedProcess(cmd, returncode=0, stdout=b"", stderr=b"")
+            return subprocess.CompletedProcess(cmd, returncode=1, stdout=b"", stderr=b"unexpected command")
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        return calls
+
+    def test_put_uses_scp(self, mock_ssh: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
+        from swim.core.ssh import SSHConnection
+
+        calls = self._activate_cli_fallback(mock_ssh, monkeypatch)
+        conn = SSHConnection(host="192.168.1.10", port=22, user="admin", key_path="/k")
+
+        with conn, conn.sftp() as sftp:
+            sftp.put("/local/wheel.whl", "/tmp/wheel.whl")
+
+        scp_calls = [c for c in calls if c[0] == "scp"]
+        assert len(scp_calls) == 1
+        assert scp_calls[0][-2] == "/local/wheel.whl"
+        assert scp_calls[0][-1] == "admin@192.168.1.10:/tmp/wheel.whl"
+
+    def test_chmod_and_stat_round_trip(
+        self, mock_ssh: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from swim.core.ssh import SSHConnection
+
+        self._activate_cli_fallback(mock_ssh, monkeypatch)
+        conn = SSHConnection(host="192.168.1.10", port=22, user="admin", key_path="/k")
+
+        with conn, conn.sftp() as sftp:
+            sftp.chmod("/tmp/wheel.whl", 0o644)
+            stat_result = sftp.stat("/tmp/wheel.whl")
+
+        assert stat_result.st_mode & 0o777 == 0o644

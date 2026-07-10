@@ -11,6 +11,7 @@ All connections are properly closed when the context exits.
 from __future__ import annotations
 
 import errno
+import shlex
 import socket
 import subprocess
 from collections.abc import Generator
@@ -81,6 +82,88 @@ class CommandResult:
     stderr: str
 
 
+class _SFTPStatResult:
+    """Minimal stand-in for paramiko's `SFTPAttributes`.
+
+    Only `st_mode` is populated — the only field `swim/commands/deploy.py`
+    reads from a `.stat()` call.
+    """
+
+    def __init__(self, st_mode: int) -> None:
+        self.st_mode = st_mode
+
+
+class _CliSftpShim:
+    """`scp`/`ssh`-backed stand-in for paramiko's `SFTPClient`.
+
+    Implements only the subset of the SFTP interface `swim/commands/deploy.py`
+    uses: `put`, `chmod`, `stat`.
+    """
+
+    def __init__(self, conn: SSHConnection) -> None:
+        self._conn = conn
+
+    def put(self, localpath: str, remotepath: str) -> None:
+        """Upload a local file via `scp`.
+
+        Args:
+            localpath: Path to the local file.
+            remotepath: Destination path on the remote host.
+
+        Raises:
+            SSHError: If the `scp` invocation fails.
+        """
+        cmd = self._conn._scp_cli_base() + [
+            localpath,
+            f"{self._conn.user}@{self._conn.host}:{remotepath}",
+        ]
+        try:
+            proc = subprocess.run(
+                cmd, capture_output=True, timeout=self._conn.timeout + 30
+            )
+        except subprocess.TimeoutExpired:
+            raise SSHError("scp upload timed out") from None
+        if proc.returncode != 0:
+            stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+            raise SSHError(f"scp failed: {stderr}")
+
+    def chmod(self, path: str, mode: int) -> None:
+        """Change remote file permissions via `chmod`.
+
+        Args:
+            path: Remote file path.
+            mode: Permission bits, e.g. `0o644`.
+
+        Raises:
+            SSHError: If the remote `chmod` fails.
+        """
+        octal = format(mode, "o")
+        result = self._conn._execute_via_cli(f"chmod {octal} {shlex.quote(path)}")
+        if result.exit_code != 0:
+            raise SSHError(f"chmod failed: {result.stderr.strip()}")
+
+    def stat(self, path: str) -> _SFTPStatResult:
+        """Stat a remote file via `stat -c %a`.
+
+        Args:
+            path: Remote file path.
+
+        Returns:
+            `_SFTPStatResult` with `st_mode` set to the permission bits.
+
+        Raises:
+            SSHError: If the remote `stat` fails.
+        """
+        result = self._conn._execute_via_cli(f"stat -c %a {shlex.quote(path)}")
+        if result.exit_code != 0:
+            raise SSHError(f"stat failed: {result.stderr.strip()}")
+        return _SFTPStatResult(st_mode=int(result.stdout.strip(), 8))
+
+    def close(self) -> None:
+        """No-op — there is no persistent connection to close."""
+        pass
+
+
 class SSHConnection:
     """Context-managed SSH connection.
 
@@ -135,6 +218,23 @@ class SSHConnection:
         if self.key_path:
             cmd += ["-i", self.key_path]
         cmd.append(f"{self.user}@{self.host}")
+        return cmd
+
+    def _scp_cli_base(self) -> list[str]:
+        """Build the base system `scp` command for this connection.
+
+        Returns:
+            Argument list, missing only source and destination paths.
+        """
+        cmd = [
+            "scp",
+            "-o", "BatchMode=yes",
+            "-o", f"ConnectTimeout={self.timeout}",
+            "-o", "StrictHostKeyChecking=accept-new",
+            "-P", str(self.port),
+        ]
+        if self.key_path:
+            cmd += ["-i", self.key_path]
         return cmd
 
     def _execute_via_cli(self, command: str) -> CommandResult:
@@ -271,11 +371,21 @@ class SSHConnection:
         """Open an SFTP session as a context manager.
 
         Yields:
-            Paramiko SFTPClient for file transfer operations.
+            Paramiko SFTPClient for file transfer operations, or a
+            `_CliSftpShim` exposing the same subset of methods if the CLI
+            fallback is active.
 
         Raises:
             SSHError: If not connected.
         """
+        if self._use_cli:
+            shim = _CliSftpShim(self)
+            try:
+                yield shim
+            finally:
+                shim.close()
+            return
+
         if self._client is None:
             raise SSHError("Not connected")
         sftp_client = self._client.open_sftp()
