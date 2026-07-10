@@ -144,6 +144,16 @@ class SwimsRequestHandler(BaseHTTPRequestHandler):
             "timestamp": datetime.now(UTC).isoformat(),
         }
 
+        if registry.load_errors:
+            response["status"] = HealthStatus.UNHEALTHY.value
+            response["message"] = (
+                f"{len(registry.load_errors)} plugin(s) failed to load"
+            )
+            response["load_errors"] = [
+                {"file": str(path), "error": err}
+                for path, err in registry.load_errors
+            ]
+
         if verbose or plugins_health:
             response["plugins"] = plugins_health
 

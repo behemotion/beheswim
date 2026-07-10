@@ -115,6 +115,58 @@ class TestHealthEndpoint:
         assert "timestamp" in data
         assert data["status"] == "healthy"
 
+    def test_health_reports_plugin_load_errors(
+        self, temp_plugin_dir: Path
+    ) -> None:
+        """A plugin that fails to load must not be reported as healthy."""
+        broken_plugin = temp_plugin_dir / "broken.py"
+        broken_plugin.write_text('''"""Plugin with a manifest/code version mismatch."""
+PLUGIN_META = {
+    "name": "broken",
+    "version": "2.3.0",
+    "description": "Deliberately mismatched for the test",
+}
+''')
+        manifest = temp_plugin_dir / "broken.toml"
+        manifest.write_text('''[plugin]
+name = "broken"
+version = "2.2.0"
+description = "Stale manifest version"
+''')
+
+        registry = PluginRegistry(plugin_dir=temp_plugin_dir, require_manifest=True)
+        registry.reload_all()
+        assert registry.load_errors, "fixture setup should produce a load error"
+
+        import socket
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("", 0))
+            port = s.getsockname()[1]
+
+        from swim_server.api.server import create_server
+
+        server = create_server("127.0.0.1", port, registry)
+        server_thread = threading.Thread(target=server.serve_forever)
+        server_thread.daemon = True
+        server_thread.start()
+        time.sleep(0.1)
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.request("GET", "/health")
+            response = conn.getresponse()
+            data = json.loads(response.read())
+        finally:
+            conn.close()
+            server.shutdown()
+            registry.shutdown()
+
+        assert data["status"] == "unhealthy"
+        assert "load_errors" in data
+        assert data["load_errors"][0]["file"].endswith("broken.py")
+        assert "version" in data["load_errors"][0]["error"]
+
     def test_health_verbose_includes_plugin_details(
         self, server_with_plugin: tuple[HTTPConnection, int]
     ) -> None:
