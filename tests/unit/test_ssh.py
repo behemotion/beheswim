@@ -403,3 +403,108 @@ class TestSSHConnectionFactory:
 
         assert result.stdout == "output\n"
         mock_ssh.close.assert_called_once()
+
+
+class TestCliFallback:
+    """Tests for the system-ssh fallback used when paramiko cannot open a
+    raw socket (macOS Local Network Privacy blocks unsigned interpreters)."""
+
+    def test_falls_back_to_cli_on_no_valid_connections_error(
+        self, mock_ssh: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """NoValidConnectionsError wrapping EHOSTUNREACH triggers CLI fallback."""
+        import subprocess
+
+        import paramiko
+
+        from swim.core.ssh import SSHConnection
+
+        underlying = OSError(65, "No route to host")
+        mock_ssh.connect.side_effect = paramiko.ssh_exception.NoValidConnectionsError(
+            {("192.168.1.10", 22): underlying}
+        )
+
+        captured_cmds: list[list[str]] = []
+
+        def fake_run(cmd, **kwargs):
+            captured_cmds.append(cmd)
+            return subprocess.CompletedProcess(cmd, returncode=0, stdout=b"", stderr=b"")
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+
+        conn = SSHConnection(host="192.168.1.10", port=22, user="admin", key_path="/k")
+
+        with conn:
+            assert conn._use_cli is True
+
+        assert captured_cmds, "expected a CLI probe to have been run"
+        probe_cmd = captured_cmds[0]
+        assert probe_cmd[0] == "ssh"
+        assert "-i" in probe_cmd and "/k" in probe_cmd
+        assert "admin@192.168.1.10" in probe_cmd
+
+    def test_raises_original_error_when_cli_probe_also_fails(
+        self, mock_ssh: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """If the CLI probe fails too, surface the original connection error."""
+        import subprocess
+
+        import paramiko
+
+        from swim.core.ssh import SSHConnection, SSHConnectionError
+
+        underlying = OSError(65, "No route to host")
+        mock_ssh.connect.side_effect = paramiko.ssh_exception.NoValidConnectionsError(
+            {("192.168.1.10", 22): underlying}
+        )
+
+        def fake_run(cmd, **kwargs):
+            return subprocess.CompletedProcess(
+                cmd, returncode=255, stdout=b"", stderr=b"ssh: connect to host 192.168.1.10 port 22: No route to host\n"
+            )
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+
+        conn = SSHConnection(host="192.168.1.10", port=22, user="admin", key_path="/k")
+
+        with pytest.raises(SSHConnectionError), conn:
+            pass
+
+    def test_execute_routes_through_cli_after_fallback_activates(
+        self, mock_ssh: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Once CLI fallback is active, execute() must not touch paramiko."""
+        import subprocess
+
+        import paramiko
+
+        from swim.core.ssh import SSHConnection
+
+        underlying = OSError(65, "No route to host")
+        mock_ssh.connect.side_effect = paramiko.ssh_exception.NoValidConnectionsError(
+            {("192.168.1.10", 22): underlying}
+        )
+
+        calls: list[list[str]] = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            if len(calls) == 1:
+                # connect-time probe
+                return subprocess.CompletedProcess(cmd, returncode=0, stdout=b"", stderr=b"")
+            return subprocess.CompletedProcess(
+                cmd, returncode=0, stdout=b"hello\n", stderr=b""
+            )
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+
+        conn = SSHConnection(host="192.168.1.10", port=22, user="admin", key_path="/k")
+
+        with conn:
+            result = conn.execute("echo hello")
+
+        assert result.exit_code == 0
+        assert result.stdout == "hello\n"
+        assert mock_ssh.exec_command.call_count == 0, "paramiko must not be used"
+        assert len(calls) == 2
+        assert calls[1][-1] == "echo hello"

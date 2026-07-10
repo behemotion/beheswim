@@ -10,7 +10,9 @@ All connections are properly closed when the context exits.
 
 from __future__ import annotations
 
+import errno
 import socket
+import subprocess
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -42,6 +44,32 @@ class SSHAuthenticationError(SSHError):
 
     def __init__(self, message: str) -> None:
         super().__init__(f"Authentication failed: {message}")
+
+
+_LOCAL_NETWORK_PRIVACY_ERRNOS = {errno.ENETUNREACH, errno.EHOSTUNREACH}
+
+
+def _is_local_network_privacy_error(exc: OSError) -> bool:
+    """Detect macOS Local Network Privacy blocking a raw socket connect.
+
+    macOS silently blocks raw-socket connections (ENETUNREACH/EHOSTUNREACH)
+    from unsigned/ad-hoc-signed Python interpreters (e.g. uv-managed venvs)
+    even when the host is reachable. paramiko aggregates per-address
+    failures into ``NoValidConnectionsError``, which reports ``errno=None``
+    on itself but keeps the real per-address errors in ``.errors``.
+
+    Args:
+        exc: The OSError raised by paramiko's connect().
+
+    Returns:
+        True if this looks like the local network privacy block.
+    """
+    if isinstance(exc, paramiko.ssh_exception.NoValidConnectionsError):
+        return any(
+            getattr(sub_exc, "errno", None) in _LOCAL_NETWORK_PRIVACY_ERRNOS
+            for sub_exc in exc.errors.values()
+        )
+    return exc.errno in _LOCAL_NETWORK_PRIVACY_ERRNOS
 
 
 @dataclass
@@ -89,6 +117,75 @@ class SSHConnection:
         self.key_path = key_path
         self.timeout = timeout
         self._client: paramiko.SSHClient | None = None
+        self._use_cli: bool = False
+
+    def _ssh_cli_base(self) -> list[str]:
+        """Build the base system `ssh` command for this connection.
+
+        Returns:
+            Argument list, missing only the remote command.
+        """
+        cmd = [
+            "ssh",
+            "-o", "BatchMode=yes",
+            "-o", f"ConnectTimeout={self.timeout}",
+            "-o", "StrictHostKeyChecking=accept-new",
+            "-p", str(self.port),
+        ]
+        if self.key_path:
+            cmd += ["-i", self.key_path]
+        cmd.append(f"{self.user}@{self.host}")
+        return cmd
+
+    def _execute_via_cli(self, command: str) -> CommandResult:
+        """Run a command through the system `ssh` binary.
+
+        Used when paramiko cannot open a raw socket (see
+        `_is_local_network_privacy_error`); the system `ssh` binary is
+        Apple-signed and exempt from that restriction.
+
+        Args:
+            command: The command to execute remotely.
+
+        Returns:
+            CommandResult with exit code, stdout, and stderr.
+
+        Raises:
+            SSHError: If the local `ssh` binary is not installed, or the
+                command times out.
+        """
+        cmd = self._ssh_cli_base() + [command]
+        try:
+            proc = subprocess.run(
+                cmd, capture_output=True, timeout=self.timeout + 5
+            )
+        except subprocess.TimeoutExpired:
+            raise SSHError("Command timed out") from None
+        except FileNotFoundError:
+            raise SSHError("ssh binary not found for CLI fallback") from None
+
+        return CommandResult(
+            exit_code=proc.returncode,
+            stdout=proc.stdout.decode("utf-8", errors="replace"),
+            stderr=proc.stderr.decode("utf-8", errors="replace"),
+        )
+
+    def _verify_cli_fallback(self) -> None:
+        """Probe connectivity/auth via the system ssh binary.
+
+        Raises:
+            SSHAuthenticationError: If the probe fails on authentication.
+            SSHConnectionError: If the probe fails for any other reason.
+        """
+        result = self._execute_via_cli("true")
+        if result.exit_code == 0:
+            return
+        stderr = result.stderr.strip()
+        if "permission denied" in stderr.lower():
+            raise SSHAuthenticationError(stderr or "ssh CLI authentication failed")
+        raise SSHConnectionError(
+            self.host, stderr or f"ssh CLI exited {result.exit_code}"
+        )
 
     def __enter__(self) -> SSHConnection:
         """Connect to the SSH server.
@@ -124,6 +221,10 @@ class SSHConnection:
             self._client.close()
             raise SSHConnectionError(self.host, f"Host not found: {e}") from e
         except OSError as e:
+            if _is_local_network_privacy_error(e):
+                self._verify_cli_fallback()
+                self._use_cli = True
+                return self
             self._client.close()
             raise SSHConnectionError(self.host, f"Connection refused: {e}") from e
         except Exception as e:
@@ -150,6 +251,9 @@ class SSHConnection:
         Raises:
             SSHError: If not connected.
         """
+        if self._use_cli:
+            return self._execute_via_cli(command)
+
         if self._client is None:
             raise SSHError("Not connected")
 
