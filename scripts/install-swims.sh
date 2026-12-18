@@ -57,11 +57,11 @@ info "Installing swims..."
 if [ -n "${WHEEL_PATH}" ] && [ -f "${WHEEL_PATH}" ]; then
     info "Installing from wheel: ${WHEEL_PATH}"
     uv pip install "${WHEEL_PATH}[server]"
-elif [ -f "/tmp/swim-latest.whl" ]; then
-    info "Installing from /tmp/swim-latest.whl"
-    uv pip install "/tmp/swim-latest.whl[server]"
+elif [ -f "/tmp/beheswim-latest.whl" ]; then
+    info "Installing from /tmp/beheswim-latest.whl"
+    uv pip install "/tmp/beheswim-latest.whl[server]"
 else
-    error "No wheel file found. Please provide wheel path or place it at /tmp/swim-latest.whl"
+    error "No wheel file found. Please provide wheel path or place it at /tmp/beheswim-latest.whl"
 fi
 
 # Step 5: Create symlinks

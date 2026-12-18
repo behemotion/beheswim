@@ -3,16 +3,16 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "swim"
-version = "0.3.0"
-description = "Server management CLI with SSH connection management and health monitoring"
+name = "beheswim"
+version = "0.3.1"
+description = "Curated, safe agent access to a hardware fleet: named commands and scripts instead of raw SSH (CLI: swim, agent: swims)"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.13"
 authors = [
-    { name = "Swim Project" }
+    { name = "Aleksandr Mezin" }
 ]
-keywords = ["ssh", "server", "management", "cli"]
+keywords = ["agents", "hardware", "fleet", "ssh", "cli", "behemotion"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -47,8 +47,8 @@ swim = "swim.__main__:main"
 swims = "swim_server.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/swim-project/swim"
-Repository = "https://github.com/swim-project/swim"
+Homepage = "https://github.com/behemotion/beheswim"
+Repository = "https://github.com/behemotion/beheswim"
 
 [tool.hatch.build.targets.wheel]
 packages = ["swim", "swim_server"]

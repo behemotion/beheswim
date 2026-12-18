@@ -59,12 +59,12 @@ fi
 
 
 def _find_wheel() -> Path | None:
-    """Find the latest swim wheel in dist/ directory."""
+    """Find the latest beheswim wheel in dist/ directory."""
     dist_dir = Path(__file__).parent.parent.parent / "dist"
     if not dist_dir.exists():
         return None
 
-    wheels = sorted(dist_dir.glob("swim-*.whl"), reverse=True)
+    wheels = sorted(dist_dir.glob("beheswim-*.whl"), reverse=True)
     return wheels[0] if wheels else None
 
 
@@ -224,7 +224,7 @@ def deploy_cmd(target: str, build: bool, start: bool, wheel: str | None) -> None
       swim deploy web01           Deploy to 'web01' server
       swim deploy production      Deploy to all servers in 'production' project
       swim deploy --no-start db   Deploy without starting daemon
-      swim deploy --wheel dist/swim-0.2.0-py3-none-any.whl web01
+      swim deploy --wheel dist/beheswim-0.3.1-py3-none-any.whl web01
     """
     config = load_config()
 

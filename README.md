@@ -1,24 +1,31 @@
-# Swim
+# beheswim
 
-SSH connection manager for your servers — and a way to let automated agents
-operate on them without ever handing over SSH access.
+The BEHEMOTION layer that gives agents **curated access to hardware** and its
+capabilities. An agent never holds an SSH key: it runs a fixed, named set of
+commands and scripts on the fleet hosts it is allowed to use, and nothing else.
 
 Full SSH is all-or-nothing: whoever holds the key can run anything, as any
-user. That's the wrong shape of access for an agent. Swim's `swims` server
+user. That's the wrong shape of access for an agent. beheswim's `swims` server
 agent exposes a fixed, named set of plugin commands over HTTP instead
 (`inference:status`, `inference:switch`, `embedding:status`, ...) — an agent
-gets exactly those levers and nothing else. The `swim` CLI's SSH features
-(connect, deploy, health) are for the human operator setting that up, not for
-agents.
+gets exactly those levers, on exactly those hosts. The `swim` CLI's SSH
+features (connect, deploy, health) are for the human operator setting that up,
+not for agents.
+
+**Names.** The project, repository and Python distribution are `beheswim`. The
+commands stay `swim` (operator CLI) and `swims` (host agent), as do the import
+packages, the `~/.config/swim/` config directory, the `SWIM_*` / `SWIMS_*`
+environment variables and the agent's port 8018 — renaming those would break
+every host already running swims.
 
 ## Installation
 
 ```bash
 # Using uv (recommended)
-uv tool install swim
+uv tool install "beheswim[server]"   # installs the swim and swims commands
 
 # Or with pip
-pip install swim
+pip install "beheswim[server]"
 ```
 
 ## Quick Start

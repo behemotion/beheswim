@@ -38,7 +38,7 @@ class TestBuildWheel:
 
     def test_build_wheel_success(self, tmp_path: Path) -> None:
         """Test successful wheel build."""
-        wheel = tmp_path / "dist" / "swim-0.3.0-py3-none-any.whl"
+        wheel = tmp_path / "dist" / "beheswim-0.3.1-py3-none-any.whl"
         wheel.parent.mkdir()
         wheel.touch()
 
@@ -85,7 +85,7 @@ class TestDeployToServer:
         tmp_path: Path,
     ) -> None:
         """Test deployment fails when no credentials found."""
-        wheel = tmp_path / "swim-0.3.0-py3-none-any.whl"
+        wheel = tmp_path / "beheswim-0.3.1-py3-none-any.whl"
         wheel.touch()
 
         mocker.patch("swim.commands.deploy.get_credential", return_value=None)
@@ -105,7 +105,7 @@ class TestDeployToServer:
         tmp_path: Path,
     ) -> None:
         """Test deployment fails on connection error."""
-        wheel = tmp_path / "swim-0.3.0-py3-none-any.whl"
+        wheel = tmp_path / "beheswim-0.3.1-py3-none-any.whl"
         wheel.touch()
 
         mocker.patch("swim.commands.deploy.get_credential", return_value="testpass")
@@ -129,7 +129,7 @@ class TestDeployToServer:
         tmp_path: Path,
     ) -> None:
         """Test deployment fails when install verification fails."""
-        wheel = tmp_path / "swim-0.3.0-py3-none-any.whl"
+        wheel = tmp_path / "beheswim-0.3.1-py3-none-any.whl"
         wheel.touch()
 
         # Mock SSH connection
@@ -195,7 +195,7 @@ class TestDeployCommand:
         tmp_path: Path,
     ) -> None:
         """Test deploy command with --build option."""
-        wheel = tmp_path / "swim-0.3.0-py3-none-any.whl"
+        wheel = tmp_path / "beheswim-0.3.1-py3-none-any.whl"
         wheel.touch()
         mock_server = MagicMock()
         mock_server.alias = "server"
@@ -221,7 +221,7 @@ class TestDeployCommand:
         tmp_path: Path,
     ) -> None:
         """Test deploy command with --no-build option."""
-        wheel = tmp_path / "swim-0.3.0-py3-none-any.whl"
+        wheel = tmp_path / "beheswim-0.3.1-py3-none-any.whl"
         wheel.touch()
         mock_server = MagicMock()
         mock_server.alias = "server"
