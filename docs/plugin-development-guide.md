@@ -419,13 +419,16 @@ Manual fallback when `swim plugin` is unavailable or swims is not running:
 
 ```bash
 # Copy the plugin file directly via scp
-scp myplugin.py user@192.168.88.56:~/.config/swim/plugins/
+# NOTE: <swims-host> is a placeholder. The address this example used to carry,
+# 192.168.88.56 (strix-halo), was wiped on 2026-07-25 and no host runs swims
+# there now — see the operator manual (AGENTS.md) § "Live Homelab Servers".
+scp myplugin.py user@<swims-host>:~/.config/swim/plugins/
 
 # Optionally copy a sidecar manifest
-scp myplugin.toml user@192.168.88.56:~/.config/swim/plugins/
+scp myplugin.toml user@<swims-host>:~/.config/swim/plugins/
 
 # Hot-reload the running daemon (no restart needed)
-ssh user@192.168.88.56 'kill -HUP $(cat /tmp/swims.pid)'
+ssh user@<swims-host> 'kill -HUP $(cat /tmp/swims.pid)'
 
 # Cache plugin schemas locally for tab completion
 swim update strix-halo
