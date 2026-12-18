@@ -9,6 +9,7 @@ Implements `swim plugin` subcommands:
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import click
@@ -17,6 +18,16 @@ from swim.core.config import load_config, resolve_swims_port
 from swim.core.resolver import find_server, parse_target
 from swim.core.swims_client import SwimsClient, SwimsClientError
 from swim.ui import console, error, info, success, swims_error, warning
+
+# A plugin name becomes a remote file name and, for `remove`, part of a shell
+# command, so only identifier-like names are accepted.
+_PLUGIN_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*")
+
+
+def _require_safe_name(name: str) -> None:
+    if not _PLUGIN_NAME.fullmatch(name):
+        error(f"Invalid plugin name: {name!r} (letters, digits, '_' and '-' only)")
+        raise click.exceptions.Exit(1)
 
 
 @click.group("plugin")
@@ -97,9 +108,9 @@ def plugin_install(file: Path, target: str, no_reload: bool) -> None:
 
     # Derive remote filename from PLUGIN_META["name"] if present in the source,
     # so that e.g. inference_plugin.py is deployed as inference.py.
-    import re as _re
-    _meta_match = _re.search(r'PLUGIN_META\s*=\s*\{[^}]*"name"\s*:\s*"([^"]+)"', file.read_text())
+    _meta_match = re.search(r'PLUGIN_META\s*=\s*\{[^}]*"name"\s*:\s*"([^"]+)"', file.read_text())
     remote_stem = _meta_match.group(1) if _meta_match else file.stem
+    _require_safe_name(remote_stem)
     remote_filename = f"{remote_stem}.py"
 
     files_to_upload: list[tuple[Path, str]] = [(file, remote_filename)]
@@ -158,6 +169,8 @@ def plugin_remove(name: str, target: str, force: bool) -> None:
     Examples:
       swim plugin remove inference strix-halo
     """
+    _require_safe_name(name)
+
     from swim.core.keyring_manager import get_credential
     from swim.core.ssh import SSHConnection
 
