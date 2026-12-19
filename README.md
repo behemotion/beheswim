@@ -14,7 +14,7 @@ not for agents.
 
 **Names.** The project, repository and Python distribution are `beheswim`. The
 commands stay `swim` (operator CLI) and `swims` (host agent), as do the import
-packages, the `~/.config/swim/` config directory, the `SWIM_*` / `SWIMS_*`
+packages, the `~/.config/swim/` config directory, the `SWIM_CONFIG` / `SWIM_THEME`
 environment variables and the agent's port 8018 — renaming those would break
 every host already running swims.
 
