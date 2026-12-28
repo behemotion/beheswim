@@ -45,6 +45,30 @@ swim plugin reload <alias>
 swim update <alias>                 # cache the host's command schemas locally
 ```
 
+## Releasing the package
+
+Separate from the deploy above, which puts the agent on a fleet host: the
+package release is what `uv tool install "beheswim[server]"` fetches.
+
+1. Bump the **patch** version in `pyproject.toml` and the two fallback
+   `__version__` strings (`swim/__init__.py`, `swim_server/__init__.py`), `uv
+   lock`, land via the `land-clean` skill. Minor/major needs the owner's
+   explicit OK.
+2. Cut the annotated tag `vX.Y.Z` and push it.
+   `.github/workflows/release.yml` lints, runs the tests, checks tag == version,
+   builds the sdist and the wheel, installs the wheel outside the checkout and
+   runs `swim --version` and `swims --version`, creates the GitHub Release and
+   uploads both files to PyPI.
+3. Verify: `gh release view vX.Y.Z`, then in a fresh venv
+   `uv pip install "beheswim[server]==X.Y.Z"`.
+
+One-time, before the first tag: a PyPI **trusted publisher** for project
+`beheswim` (owner `behemotion`, repository `beheswim`, workflow `release.yml`,
+environment `pypi`), added as a *pending* publisher while the project does not
+exist yet (pypi.org → Your account → Publishing), and a `pypi` environment in
+the GitHub repository settings. No token is stored anywhere. A PyPI upload is
+permanent: a bad version is yanked and the fix ships as the next patch.
+
 ## Verify
 
 ```
