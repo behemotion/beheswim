@@ -1,13 +1,14 @@
 # beheswim
 
-The BEHEMOTION layer that gives agents **curated access to hardware** and its
+The [BEHEMOTION](https://github.com/behemotion) layer that gives agents **curated access to hardware** and its
 capabilities. An agent never holds an SSH key: it runs a fixed, named set of
 commands and scripts on the fleet hosts it is allowed to use, and nothing else.
 
 Full SSH is all-or-nothing: whoever holds the key can run anything, as any
 user. That's the wrong shape of access for an agent. beheswim's `swims` server
 agent exposes a fixed, named set of plugin commands over HTTP instead
-(`inference:status`, `inference:switch`, `embedding:status`, ...) — an agent
+(`inference:status`, `inference:switch`, `inference:gpu_memory`, ... from the
+example `inference` plugin) — an agent
 gets exactly those levers, on exactly those hosts. The `swim` CLI's SSH
 features (connect, deploy, health) are for the human operator setting that up,
 not for agents.
@@ -19,6 +20,8 @@ environment variables and the agent's port 8018 — renaming those would break
 every host already running swims.
 
 ## Installation
+
+Python 3.13 or newer. beheswim is on [PyPI](https://pypi.org/project/beheswim/):
 
 ```bash
 # Using uv (recommended)
@@ -94,20 +97,28 @@ swim health --ssh
 swim health web-01 --ssh
 ```
 
-### Sudo Password Management
+### Running commands on the fleet
 
 ```bash
-# Update sudo password for a server
-swim -s myserver
+swim deploy <alias>                       # install and start the swims agent on a host
+swim plugin install <file> <alias>        # give that host a plugin (its named commands)
+swim exec <alias> <plugin>:<command> [key=value ...]
+swim update <alias>                       # upgrade the agent
 ```
+
+`swim config`, `swim tls-generate` and `swim version` complete the set;
+`swim <command> --help` documents each. Writing a plugin:
+[`docs/plugin-development-guide.md`](docs/plugin-development-guide.md).
 
 ## Server Agent
 
-Install the server agent on remote machines for enhanced health monitoring:
+The `swims` agent runs on each fleet host and serves its plugin commands and
+health over HTTP on port 8018. `swim deploy` installs it for you
+([`DEPLOY.md`](DEPLOY.md)); by hand:
 
 ```bash
 # Install with server extras
-pip install "swim[server]"
+pip install "beheswim[server]"
 
 # Start the agent
 swims start
@@ -119,12 +130,17 @@ swims status
 swims stop
 ```
 
+`swims start` runs in the foreground; `swim deploy` starts it in the background.
+Set `token` under `[settings.swims]` in the host's `~/.config/swim/config.toml`
+before exposing the agent: without it the API is unauthenticated on all
+interfaces. To confirm the daemon is up, `curl http://<host>:8018/health`.
+
 ## Development
 
 ```bash
 # Clone and setup
-git clone <repository-url>
-cd swim
+git clone https://github.com/behemotion/beheswim
+cd beheswim
 uv venv && source .venv/bin/activate
 uv pip install -e ".[dev,server]"
 
@@ -138,6 +154,15 @@ ruff check .
 uv tool install --force ".[server]"
 ```
 
+## Part of BEHEMOTION
+
+beheswim is the hardware layer of the [BEHEMOTION](https://github.com/behemotion)
+harness and runs on its own. Planned, not built: a CLI on
+[beheaxi](https://github.com/behemotion/beheaxi), the suite's CLI standard, and a
+mount at [beherouter](https://github.com/behemotion/beherouter), the gateway.
+
 ## License
 
-MIT
+Apache License 2.0 — see [`LICENSE`](LICENSE). Apache 2.0 §4(d) requires the
+attribution notices in [`NOTICE`](NOTICE) to be reproduced in any redistribution
+or derivative work.
