@@ -7,17 +7,18 @@ name = "beheswim"
 version = "0.3.1"
 description = "Curated, safe agent access to a hardware fleet: named commands and scripts instead of raw SSH (CLI: swim, agent: swims)"
 readme = "README.md"
-license = "MIT"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.13"
 authors = [
-    { name = "Aleksandr Mezin" }
+    { name = "Behemotion" },
+    { name = "Aleksandr Mezin" },
 ]
 keywords = ["agents", "hardware", "fleet", "ssh", "cli", "behemotion"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: System Administrators",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3.13",
@@ -49,9 +50,25 @@ swims = "swim_server.__main__:main"
 [project.urls]
 Homepage = "https://github.com/behemotion/beheswim"
 Repository = "https://github.com/behemotion/beheswim"
+Releases = "https://github.com/behemotion/beheswim/releases"
 
 [tool.hatch.build.targets.wheel]
 packages = ["swim", "swim_server"]
+
+[tool.hatch.build.targets.sdist]
+# what a source release holds: no operator docs, no plans, no old build output
+only-include = [
+    "swim",
+    "swim_server",
+    "tests",
+    "docs/plugin-development-guide.md",
+    "README.md",
+    "DEPLOY.md",
+    "LICENSE",
+    "NOTICE",
+    "pyproject.toml",
+    "uv.lock",
+]
 
 [tool.ruff]
 target-version = "py313"
