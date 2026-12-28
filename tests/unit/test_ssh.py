@@ -6,6 +6,7 @@ These tests must FAIL before implementation per Constitution IV.
 
 from __future__ import annotations
 
+import errno
 from unittest.mock import MagicMock
 
 import pytest
@@ -419,7 +420,7 @@ class TestCliFallback:
 
         from swim.core.ssh import SSHConnection
 
-        underlying = OSError(65, "No route to host")
+        underlying = OSError(errno.EHOSTUNREACH, "No route to host")
         mock_ssh.connect.side_effect = paramiko.ssh_exception.NoValidConnectionsError(
             {("192.168.1.10", 22): underlying}
         )
@@ -453,7 +454,7 @@ class TestCliFallback:
 
         from swim.core.ssh import SSHConnection, SSHConnectionError
 
-        underlying = OSError(65, "No route to host")
+        underlying = OSError(errno.EHOSTUNREACH, "No route to host")
         mock_ssh.connect.side_effect = paramiko.ssh_exception.NoValidConnectionsError(
             {("192.168.1.10", 22): underlying}
         )
@@ -480,7 +481,7 @@ class TestCliFallback:
 
         from swim.core.ssh import SSHConnection
 
-        underlying = OSError(65, "No route to host")
+        underlying = OSError(errno.EHOSTUNREACH, "No route to host")
         mock_ssh.connect.side_effect = paramiko.ssh_exception.NoValidConnectionsError(
             {("192.168.1.10", 22): underlying}
         )
@@ -520,7 +521,7 @@ class TestCliSftpShim:
 
         import paramiko
 
-        underlying = OSError(65, "No route to host")
+        underlying = OSError(errno.EHOSTUNREACH, "No route to host")
         mock_ssh.connect.side_effect = paramiko.ssh_exception.NoValidConnectionsError(
             {("192.168.1.10", 22): underlying}
         )
