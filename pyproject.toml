@@ -67,7 +67,6 @@ only-include = [
     "LICENSE",
     "NOTICE",
     "pyproject.toml",
-    "uv.lock",
 ]
 
 [tool.ruff]

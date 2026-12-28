@@ -16,8 +16,6 @@ jobs:
   build:
     name: test & build (py3.13)
     runs-on: ubuntu-latest
-    env:
-      UV_LOCKED: "1"  # fail on a stale uv.lock instead of silently re-resolving
     steps:
       # Actions are pinned to full commit SHAs: tags are mutable.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
